@@ -6,16 +6,23 @@ import {
   ArrowRight,
   Phone,
   ChevronDown,
+  X,
 } from 'lucide-react';
-import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { useCart } from '../../hooks/useCart';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import { useAppSelector, useAppDispatch } from '../../store/hooks';
 import { signedOut } from '../../store/authSlice';
 import { axiosClient, apiError } from '../../api/axiosClient';
 import { useQueryClient } from '@tanstack/react-query';
-import { message } from 'antd';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Button, message } from 'antd';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export function Logo() {
   return (
@@ -82,8 +89,34 @@ export default function Header() {
   };
   const { count, items } = useCart();
   const navigate = useNavigate();
+  const { pathname, hash } = useLocation();
   const [params] = useSearchParams();
-  const [query, setQuery] = useState(params.get('q') ?? '');
+  const appliedQuery = params.get('q') ?? '';
+  const [query, setQuery] = useState(appliedQuery);
+  const searchInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setQuery(appliedQuery);
+  }, [appliedQuery]);
+
+  const clearSearch = () => {
+    setQuery('');
+    if (pathname === '/' && params.has('q')) {
+      const next = new URLSearchParams(params);
+      next.delete('q');
+      next.delete('page');
+      if (next.get('sort') === 'relevance') {
+        next.delete('sort');
+      }
+      navigate(
+        { pathname, search: next.toString(), hash },
+        {
+          preventScrollReset: true,
+        },
+      );
+    }
+    searchInput.current?.focus({ preventScroll: true });
+  };
   return (
     <>
       <div className="announcement">
@@ -124,12 +157,24 @@ export default function Header() {
           >
             <Search size={18} />
             <input
+              ref={searchInput}
               aria-label="Tìm kiếm sách"
               placeholder="Tìm tên sách hoặc mô tả điều bạn muốn đọc…"
               maxLength={500}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+            {query && (
+              <Button
+                type="text"
+                htmlType="button"
+                className="search-clear"
+                aria-label="Xóa tìm kiếm"
+                title="Xóa tìm kiếm"
+                icon={<X size={16} />}
+                onClick={clearSearch}
+              />
+            )}
             <button type="submit">
               Tìm kiếm <ArrowRight size={16} />
             </button>

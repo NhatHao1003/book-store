@@ -42,7 +42,7 @@ Request đọc giỏ dùng tín hiệu hủy của TanStack Query. Trước đă
 
 Routes: /, /cart, /login, /register, /checkout, /checkout/success?order={id}. Trang thành công gọi GET /api/orders/{id} và yêu cầu tài khoản sở hữu đơn. Tài khoản mẫu lịch sử trong SQL bị khóa; hãy đăng ký tài khoản mới để thử.
 
-Ô tìm kiếm hỗ trợ nhập tên/tác giả hoặc mô tả nhu cầu; q tối đa 500 ký tự. Khi có q, frontend mặc định `sort=relevance` (Phù hợp nhất), giữ q và reset page khi đổi sort. Nhấn tìm lại cùng câu sẽ làm mới query. Message trong kết quả lấy từ metadata `search` của API để phân biệt tìm kết hợp với fallback từ khóa. Cấu hình Gemini và giải thích chi tiết nằm ở `../backend/README.md`; frontend không giữ API key và không gọi Google trực tiếp.
+Ô tìm kiếm hỗ trợ nhập tên/tác giả hoặc mô tả nhu cầu; q tối đa 500 ký tự. Khi có q, frontend mặc định `sort=relevance` (Phù hợp nhất), giữ q và reset page khi đổi sort. Nhấn tìm lại cùng câu sẽ làm mới query. Message trong kết quả lấy từ metadata `search` của API để phân biệt tìm kết hợp với fallback từ khóa. Backend dùng Spring AI + Ollama + MariaDB Vector; cấu hình và giải thích nằm ở `../backend/README.md`. Frontend chỉ gọi API catalog, không gọi Ollama hoặc giữ khóa provider.
 
 Header chính và thanh điều hướng được ghim khi cuộn. Gửi form tìm kiếm bằng nút hoặc Enter sẽ cuộn tới catalog, kể cả tìm lại cùng câu. Chiều cao header được đo để bù vị trí anchor trên desktop/mobile; cuộn mượt tôn trọng thiết lập giảm chuyển động của người dùng. Dải thông báo trên header cuộn bình thường.
 
@@ -57,3 +57,11 @@ npm.cmd run build
 ~~~
 
 `package-lock.json` lưu phiên bản dependency để cài đặt nhất quán. Build có thể cảnh báo annotation từ Zod và kích thước chunk; kết quả build không thay thế kiểm tra luồng backend hoặc kiểm tra trực quan trình duyệt.
+
+## Cập nhật tìm kiếm và phân trang
+
+Catalog yêu cầu 15 sách/trang để đủ 5 cột × 3 hàng trên màn hình rộng; trang cuối hiển thị số sách còn lại. Màn hình nhỏ giữ breakpoint 4/3/2 cột hiện có. Tổng trang và tổng sách lấy từ backend, không cắt bỏ item ở trình duyệt.
+
+Nút X trong thanh tìm xóa bản nháp; nếu đang ở catalog có q thì xóa q/page, giữ thể loại và sort giá, bỏ sort relevance để về featured. Sau khi xóa, input nhận lại focus mà không yêu cầu cuộn; ở trang khác không tự rời trang. Input đồng bộ khi q URL đổi. Chỉ submit mới yêu cầu cuộn tới catalog, gõ/focus không điều hướng.
+
+Form dùng overflow: clip thay hidden để cắt nội dung mà không tạo scroll container ẩn; xem [MDN overflow](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow). Cần kiểm tra trực quan trên browser tại vị trí đầu trang và khi header đang sticky; test JSDOM không mô phỏng layout/cuộn do browser focus.

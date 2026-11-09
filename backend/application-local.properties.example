@@ -4,7 +4,7 @@ spring.datasource.username=root
 spring.datasource.password=CHANGE_ME
 app.jwt-secret=REPLACE_WITH_RANDOM_SECRET_OF_AT_LEAST_32_BYTES
 
-# Optional semantic catalog search. Keep the real key in the ignored local file
-# or set GEMINI_API_KEY in the backend process environment.
+# Optional semantic catalog search: Ollama + embeddinggemma + MariaDB Vector.
+# Start Ollama and run the additive SQL migration before enabling this feature.
 app.search.semantic.enabled=false
-spring.ai.google.genai.embedding.api-key=${GEMINI_API_KEY:}
+app.search.semantic.base-url=http://localhost:11434

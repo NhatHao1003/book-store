@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.h2.Driver}",
         "spring.datasource.username=${TEST_DB_USER:sa}", "spring.datasource.password=${TEST_DB_PASSWORD:}",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
-        "ADMIN_EMAIL=", "ADMIN_PASSWORD="})
+        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false"})
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = CommerceApiTest.TestDatabaseGuard.class)
 public class CommerceApiTest {

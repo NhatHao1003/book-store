@@ -40,254 +40,178 @@ Mọi request ghi phải có `X-Requested-With: XMLHttpRequest`; frontend tự g
 
 Mã seed `ECO10`: giảm 10%, tối đa 30.000₫ từ 150.000₫; `SACH20K`: giảm 20.000₫ từ 200.000₫. `HETHAN` và `HETLUOT` để kiểm tra lỗi. Ngày hiệu lực tính theo thời điểm chạy seed. `flash_sales` được giữ từ dữ liệu gốc nhưng chưa áp giá flash theo thời gian; API dùng `books.price` làm giá bán chính thức.
 
-Đã bổ sung tìm kiếm ngữ nghĩa catalog bằng Spring AI/Gemini theo phần dưới. Chưa triển khai chatbot, email/SMTP, quản trị, hủy đơn, lịch sử phân trang, đánh giá mới hoặc VNPay. Chưa có triển khai nhiều instance/session phân tán.
+Đã bổ sung tìm kiếm ngữ nghĩa catalog bằng Spring AI/Ollama theo phần dưới. Chưa triển khai chatbot, email/SMTP, quản trị, hủy đơn, lịch sử phân trang, đánh giá mới hoặc VNPay. Chưa có triển khai nhiều instance/session phân tán.
 
-## Tìm kiếm ngữ nghĩa — hướng dẫn cho thành viên dự án
+## Tìm kiếm ngữ nghĩa với Spring AI, Ollama và MariaDB Vector
 
-### Mục tiêu và phạm vi
+### Chạy theo ba việc chính
 
-Người dùng dùng ô tìm kiếm hiện có để nhập tên sách/tác giả hoặc một nhu cầu bằng tiếng Việt, ví dụ `tôi muốn bớt trì hoãn và tập trung làm việc`. Backend tìm cả các sách có nội dung gần với nhu cầu, dù tiêu đề không chứa nguyên câu đó.
+**1. MariaDB 11.8.9:** giữ database nghiệp vụ đang có. Để thêm bảng vector, chọn đúng database trong HeidiSQL và chạy nội dung [V1__book_search_vectors.sql](src/main/resources/db/migration/V1__book_search_vectors.sql). Đây là migration bổ sung, chỉ tạo bảng/index tìm kiếm. Không chạy lại `database.sql` để bật AI. Backend không tự chạy migration và không dùng Flyway trong bản này.
 
-Đây là tìm kiếm kết hợp **từ khóa + ngữ nghĩa (hybrid search)**. Gemini tạo vector số cho văn bản; hệ thống tự chọn sách từ catalog thật. Không có bước nhờ Gemini viết tên sách, giá hay tồn kho; không có chatbot hoặc hội thoại. Chức năng này mở rộng UC01 theo yêu cầu đã duyệt, không tự kích hoạt UC34.
+**2. Ollama:** mở ứng dụng Ollama và tải model một lần:
 
-Bản này chưa tự chuyển cụm như `dưới 150 nghìn` thành bộ lọc giá hoặc tự hiểu `còn hàng` thành điều kiện kho bắt buộc. Các ràng buộc chính xác phải truyền qua minPrice/maxPrice/inStock; khả năng phân tích câu thành bộ lọc bằng Gemini chat là giai đoạn riêng.
-
-Những điều được giữ nguyên:
-
-- Guest có thể tìm sách, không phải đăng nhập.
-- Chỉ trả sách `ACTIVE`; bộ lọc thể loại, giá và còn hàng do database quyết định.
-- Giá, tồn kho và thông tin sách trả về lấy từ database; không lấy các số này từ vector.
-- Phân trang vẫn diễn ra ở backend, tối đa 48 sách/trang. Giỏ hàng và đơn hàng không tham gia tìm kiếm.
-
-### Kiến trúc và luồng dữ liệu
-
-```mermaid
-flowchart TD
-    A[Ô tìm kiếm React] --> B[GET /api/books]
-    B --> C[BookService: kiểm tra đầu vào và lọc database]
-    C --> D{Ngữ nghĩa sẵn sàng?}
-    D -->|Có| E[Spring AI EmbeddingModel: tạo vector câu tìm]
-    E --> F[Cosine similarity với vector sách]
-    F --> G[Gộp thứ hạng từ khóa bằng RRF]
-    G --> H[Đọc lại dữ liệu và bộ lọc từ database]
-    H --> I[Sắp xếp và phân trang]
-    D -->|Không| J[Tìm LIKE theo từ khóa]
-    J --> I
-    I --> K[Danh sách sách và trạng thái cách tìm]
+```powershell
+ollama pull embeddinggemma
+ollama list
 ```
 
-Có hai luồng độc lập:
+Model phải là EmbeddingGemma 300M, đầu ra 768 chiều. API mặc định `http://localhost:11434`. Không cần Python, Docker hoặc API key Google. Tải model cần mạng; tìm kiếm sau đó dùng dịch vụ local.
 
-1. **Lập chỉ mục nền:** đọc sách ACTIVE → chuẩn bị văn bản → tạo embedding theo lô → lưu cache vector.
-2. **Tìm kiếm:** đọc bộ lọc → lấy vector câu tìm → so sánh với chỉ mục → gộp từ khóa → đọc lại sách thật → phân trang.
-
-Không gọi Gemini khi mở catalog mà không nhập từ khóa. Lập chỉ mục chạy nền nên việc Google lỗi không ngăn ứng dụng khởi động.
-
-### Vai trò của các file
-
-| File trong `src/main/java/com/bookstore/` | Trách nhiệm |
-|---|---|
-| `controller/BookController.java` | Nhận q, bộ lọc, sort, page, size trên endpoint catalog hiện có |
-| `service/BookService.java` | Điều phối tìm kiếm, lọc database, đọc lại kết quả, sắp xếp và phân trang |
-| `search/SearchConfiguration.java` | Tạo EmbeddingModel, cấu hình HTTP cố định tới Google, timeout và API key |
-| `search/SemanticSearchProperties.java` | Các tham số và validation cấu hình |
-| `search/GeminiEmbeddingModel.java` | Adapter triển khai interface EmbeddingModel của Spring AI; gọi REST Gemini và kiểm tra vector trả về |
-| `search/GeminiEmbeddingOptions.java` | Chỉ cho phép tác vụ RETRIEVAL_DOCUMENT hoặc RETRIEVAL_QUERY |
-| `search/EmbeddingGateway.java` | Giới hạn tần suất/đồng thời, tạm ngưng sau lỗi và che thông tin lỗi nhà cung cấp |
-| `search/SearchCatalog.java` | Đọc snapshot catalog để lập chỉ mục trong transaction chỉ đọc |
-| `search/BookSearchIndex.java` | Chuẩn bị văn bản, hash nội dung, cập nhật nền, lưu/đọc cache vector |
-| `search/HybridSearchRanker.java` | Tính cosine, lọc ngưỡng, xếp hạng từ khóa và gộp RRF |
-| `search/SemanticBookSearch.java` | Kiểm tra độ mới của chỉ mục, cache câu tìm, chọn hybrid hoặc fallback |
-
-Spring AI dùng nhánh **1.1.8** cùng Spring Boot 3.5.x; phiên bản được quản lý qua `spring-ai-bom`. Dự án dùng `spring-ai-model`, không đưa thêm starter chatbot hay nâng Spring Boot lên 4.
-
-Adapter Gemini nhỏ được giữ trong dự án để gửi tường minh `taskType` trên REST request. Khi kiểm tra implementation Google GenAI của Spring AI 1.1.8, phần tạo EmbedContentConfig chưa gắn taskType dù lớp options có thuộc tính này. Adapter vẫn dùng các abstraction thật của Spring AI: `EmbeddingModel`, `EmbeddingRequest`, `EmbeddingResponse`, `Embedding`. Xem [source Spring AI 1.1.8](https://github.com/spring-projects/spring-ai/blob/v1.1.8/models/spring-ai-google-genai-embedding/src/main/java/org/springframework/ai/google/genai/text/GoogleGenAiTextEmbeddingModel.java).
-
-### Bước 1 — chuẩn bị vector sách
-
-Mỗi sách được chuyển thành một văn bản:
-
-```text
-Tên sách: Thói quen xanh
-Tác giả: ...
-Nhà xuất bản: ...
-Thể loại: Kỹ năng sống
-Nội dung: Hướng dẫn xây dựng thói quen, giảm trì hoãn...
-```
-
-Các dòng trên lấy từ dữ liệu thật; ví dụ chỉ minh họa cách ghép, không phải cam kết catalog có cuốn sách tên này. HTML trong mô tả được loại bỏ ở mức đơn giản, khoảng trắng được gom lại. Chỉ lấy tối đa **1.500 Unicode code point** của văn bản sau khi ghép; không gửi toàn văn cuốn sách. Đây là giới hạn chiều dài văn bản, không phải phép đếm token chính xác của Gemini.
-
-Backend gọi model `gemini-embedding-001` với `RETRIEVAL_DOCUMENT`, 768 chiều, theo lô tối đa 16 sách. Với 84 sách đều cần tạo mới, dự kiến có 6 request tạo vector tài liệu. Số thực tế phụ thuộc số sách ACTIVE và cache đã có. Mô tả đủ thông tin giúp tìm theo nhu cầu tốt hơn; vector không bổ sung được nội dung mà catalog không có.
-
-Hash SHA-256 gồm phiên bản định dạng chỉ mục, tên model, số chiều, task tài liệu và văn bản thực sự được gửi. Lần quét sau:
-
-- Hash không đổi: dùng lại vector, không gọi API cho sách đó.
-- Tên/tác giả/NXB/thể loại hoặc phần mô tả được lập chỉ mục đổi: tạo lại vector.
-- Chỉ thay giá/tồn kho: không tạo lại vector.
-- Sách bị xóa hoặc chuyển INACTIVE: loại khỏi snapshot chỉ mục; request tìm kiếm vẫn kiểm tra ACTIVE trực tiếp từ database.
-
-Các lô đã thành công được giữ lại nếu lô sau lỗi hoặc hết hạn mức, để lần quét tiếp theo có thể tiếp tục. Nếu một sách cần dùng chưa có vector đúng hash, request đó dùng fallback từ khóa thay vì trộn vector cũ vào kết quả.
-
-### Bước 2 — lưu chỉ mục và cập nhật
-
-Bản đầu dùng cosine trong Java cùng cache file `backend/.search-index/books.json`. **Đây chưa phải MariaDB VectorStore hay một vector database riêng.** Quy mô 84 sách cho phép cách làm đơn giản này, không cần thay schema hoặc cài thêm dịch vụ.
-
-Cache chứa chữ ký model/số chiều, bookId, hash và vector; không lưu câu tìm kiếm hoặc API key. File được gitignore. Khi ghi, backend tạo file tạm cùng thư mục rồi thay file chính bằng atomic move nếu hệ thống file hỗ trợ; lỗi ghi chỉ làm mất khả năng dùng lại qua lần khởi động, chỉ mục trong bộ nhớ vẫn dùng được.
-
-Sau khi khởi động, tác vụ nền bắt đầu sau 5 giây, rồi quét lại sau mỗi lần chạy theo `refresh-ms` (mặc định 60 giây). Vì vậy sách mới/sửa nội dung có thể cần chờ lần quét tiếp theo cộng thời gian API. Cache hợp lệ được nạp lại khi khởi động; nếu file hỏng hoặc model/số chiều khác, bỏ qua và tạo lại.
-
-Độ phức tạp một lần so vector khoảng O(N × D), với N là số ứng viên và D là số chiều. Khi catalog vượt giới hạn bản này hoặc chạy nhiều instance, cần chuyển sang vector database/chỉ mục dùng chung; không cho nhiều JVM ghi chung file cache. MariaDB từ 11.7 có hỗ trợ vector, là hướng nâng cấp phù hợp sau này. Xem [MariaDB Vector Store](https://docs.spring.io/spring-ai/reference/api/vectordbs/mariadb.html).
-
-### Bước 3 — tìm câu người dùng nhập
-
-Backend kiểm tra `q` tối đa 500 ký tự và bộ lọc hợp lệ. Database chọn sách ACTIVE đáp ứng thể loại/giá/còn hàng. Sau khi transaction đọc kết thúc, câu tìm được chuyển thành vector bằng cùng model/số chiều, nhưng tác vụ là **RETRIEVAL_QUERY**.
-
-Vector câu tìm được cache trong bộ nhớ 5 phút, tối đa 256 câu; những lần mở trang sau hoặc đổi sort cùng câu tìm thường không gọi lại Gemini. Cache chỉ lưu vector câu hỏi; danh sách sách, giá, tồn và bộ lọc vẫn được đọc lại theo request. Câu có khoảng trắng dư được gom lại trước khi dùng làm khóa cache.
-
-Cosine similarity được tính bằng:
-
-```text
-similarity(A, B) = dot(A, B) / (norm(A) × norm(B))
-```
-
-Cosine tự xử lý độ dài vector nên không giả định vector 768 chiều của Gemini đã được chuẩn hóa. Vector sai số chiều, toàn số 0 hoặc chứa NaN/Infinity bị từ chối. Sách có cosine dưới `min-similarity` không vào nhánh ngữ nghĩa.
-
-Ngưỡng mặc định **0,55 là giá trị khởi đầu**, cần điều chỉnh bằng đánh giá trên dữ liệu thật; nó không phải xác suất đúng hay bảo đảm chất lượng 55%.
-
-### Bước 4 — kết hợp với từ khóa và phân trang
-
-Khi hybrid hoạt động, nhánh từ khóa kiểm tra chuỗi q trong tên sách, tác giả, NXB sau khi chuẩn hóa chữ thường và dấu tiếng Việt trong Java. Danh sách từ khóa và danh sách cosine được gộp bằng Reciprocal Rank Fusion:
-
-```text
-RRF(book) = tổng 1 / (60 + thứ_hạng)
-```
-
-Thứ hạng bắt đầu từ 1 trong mỗi danh sách. Sách xuất hiện ở cả hai nhánh được cộng điểm nhưng chỉ trả một lần. Tên sách khớp chính xác sau chuẩn hóa được ưu tiên đầu tiên; hòa điểm thì dùng bookId để thứ tự ổn định.
-
-Sau xếp hạng, BookService đọc lại các ID từ database cùng bộ lọc ACTIVE/giá/kho. Bước này bỏ sách vừa không còn đáp ứng điều kiện và cập nhật các giá trị trả về. Backend không giữ transaction database trong lúc chờ Gemini.
-
-Các thứ tự được hỗ trợ:
-
-| sort | Hành vi |
-|---|---|
-| `relevance` | Thứ tự kết hợp RRF; là mặc định mới của API |
-| `price_asc`, `price_desc` | Sắp tập sách tìm được theo giá hiện tại |
-| `title_asc` | Sắp tập sách tìm được theo tiêu đề |
-| `featured`, `newest` | Giữ cách sắp ID giảm dần hiện có |
-
-Khi q rỗng, relevance cũng hiển thị catalog theo ID giảm dần, không gọi embedding câu tìm. Frontend mặc định `Phù hợp nhất` khi có q, và `Tuyển chọn EcoBook` khi duyệt catalog. Khi đổi sort, q được giữ và page trở về 0.
-
-Không cắt một top-K cố định trước phân trang: tập kết quả là hợp của từ khóa và các ứng viên đạt ngưỡng trong giới hạn catalog. `totalItems`/`totalPages` tính từ tập này sau bước đọc lại database. Chỉ trả dữ liệu trang được yêu cầu về frontend.
-
-### Contract và các trạng thái dự phòng
-
-Endpoint vẫn là `GET /api/books`. Các field phân trang cũ được giữ, thêm `search`:
-
-```json
-{
-  "items": [],
-  "page": 0,
-  "size": 12,
-  "totalItems": 0,
-  "totalPages": 0,
-  "search": {
-    "mode": "hybrid",
-    "status": "READY",
-    "message": "Tìm theo ý nghĩa và từ khóa."
-  }
-}
-```
-
-Đây là ví dụ cấu trúc với kết quả rỗng, không phải response cố định. `mode` cho biết cách tìm thực tế của request; giao diện hiển thị message từ backend, không tự khẳng định AI đã được dùng.
-
-| status | Ý nghĩa và hành vi |
-|---|---|
-| `READY` | Đã dùng tìm kết hợp; không đồng nghĩa luôn có sách phù hợp |
-| `EMPTY_QUERY` | Đang duyệt catalog, không tạo embedding câu tìm |
-| `DISABLED` | Cờ chức năng tắt; tìm từ khóa |
-| `MISSING_KEY` | Chưa cấu hình key; tìm từ khóa |
-| `INDEXING` | Chưa có đủ vector đúng nội dung cho tập ứng viên; tìm từ khóa |
-| `UNAVAILABLE` | API lỗi/timeout, hết giới hạn nội bộ hoặc chỉ mục chưa cập nhật được; tìm từ khóa |
-| `INDEX_LIMIT` | Vượt giới hạn catalog của bản này; tìm từ khóa |
-
-Fallback dùng SQL LIKE gốc trên tên/tác giả/NXB; không tự tạo sách mô phỏng. Cách so dấu trong fallback phụ thuộc collation database. Provider lỗi không biến catalog thành lỗi 500; các lỗi đầu vào như q quá dài, sort không hỗ trợ hoặc bộ lọc sai vẫn trả 400 như bình thường. Lỗi database vẫn được xử lý theo cơ chế lỗi chung, không được che thành lỗi Gemini.
-
-### Cấu hình và cách chạy
-
-Không cần chạy lại `database.sql`, tạo bảng mới hay đổi dữ liệu sách để bật chức năng.
-
-Trong **file local bị gitignore** `backend/application-local.properties`, cấu hình:
+**3. Backend:** trong file local đã có, đặt cờ rồi restart:
 
 ```properties
 app.search.semantic.enabled=true
-spring.ai.google.genai.embedding.api-key=YOUR_GEMINI_API_KEY
+app.search.semantic.base-url=http://localhost:11434
 ```
 
-Hoặc dùng `GEMINI_API_KEY` và `SEMANTIC_SEARCH_ENABLED=true` trong environment của tiến trình backend. Nếu file local có một key cụ thể, hãy sửa/xóa dòng đó khi muốn chuyển sang fallback GEMINI_API_KEY. Không đặt key trong frontend/VITE_* hoặc commit vào repo; example chỉ chứa tham chiếu biến môi trường.
+Không ghi đè thông tin DB/JWT. Cấu hình Gemini cũ nếu còn trong file local không được code mới sử dụng; có thể tự bỏ các dòng `spring.ai.google.genai.*`. Bản đầu không cache vector câu tìm.
 
-| Thuộc tính `app.search.semantic.*` | Mặc định | Công dụng |
+Job nền bắt đầu sau 5 giây, quét lại sau mỗi 60 giây. Lần đầu cần tạo embedding cho sách ACTIVE; sau đó restart chỉ đọc lại hash đã lưu. Kiểm tra:
+
+```text
+GET /api/books?q=sách%20quản%20lý%20tiền&sort=relevance
+```
+
+Chỉ khi response có `search.mode=hybrid`, `search.status=READY` mới xác nhận request dùng luồng tìm kiếm kết hợp. Nếu thiếu bảng/model hoặc Ollama dừng, catalog dùng SQL từ khóa.
+
+### Hiểu ba thành phần Spring AI
+
+| Thành phần | Cách dùng trong dự án |
+|---|---|
+| `Document` | Một sách: text là nội dung tìm kiếm, metadata chứa bookId/title/hash/modelSignature |
+| `EmbeddingModel` | Spring AI gọi Ollama để đổi text thành vector |
+| `VectorStore` | Spring AI lưu document/vector trong MariaDB và truy vấn tương tự |
+
+```text
+Đồng bộ: Book → Document → VectorStore.add() → Ollama embedding → MariaDB
+Tìm: q → VectorStore.similaritySearch() → Ollama embedding → MariaDB cosine
+       → RRF gộp thứ hạng → đọc lại sách thật → lọc/sort/phân trang
+```
+
+Đây là semantic search, chưa có chatbot hoặc bước LLM sinh câu trả lời. Các phần ChatClient, Advisors và RAG sinh câu trả lời chưa được triển khai.
+
+### Đọc code theo thứ tự nào?
+
+1. [SearchConfiguration.java](src/main/java/com/bookstore/search/SearchConfiguration.java): tạo `OllamaEmbeddingModel` và `MariaDBVectorStore`. Dùng hai module `spring-ai-ollama`, `spring-ai-mariadb-store` dưới BOM 1.1.8; khai báo bean tường minh để không kéo auto-config chat và dễ kiểm soát bật/tắt.
+2. [BookEmbeddingModel.java](src/main/java/com/bookstore/search/BookEmbeddingModel.java): lớp nhỏ bọc model của Spring AI. Sách có prefix `title: ... | text: ...`, câu tìm có `task: search result | query: ...`. `VectorStore.add()` đi qua `getEmbeddingContent(Document)` rồi `call()` theo lô; `similaritySearch()` đi qua `embed(String)`. Phân biệt đúng hai đường này để không lồng prefix hoặc embed sách như câu hỏi.
+3. [BookSearchIndex.java](src/main/java/com/bookstore/search/BookSearchIndex.java): job đồng bộ. UUID xác định từ bookId giúp add lại thành upsert. SHA-256 gồm nội dung và signature để chỉ tạo lại vector khi cần. Đọc ID/hash/signature qua JDBC, không nạp mảng embedding vào RAM.
+4. [SemanticBookSearch.java](src/main/java/com/bookstore/search/SemanticBookSearch.java): kiểm tra độ mới, gọi `similaritySearch`, ánh xạ ID document về ứng viên, xử lý fallback.
+5. [HybridSearchRanker.java](src/main/java/com/bookstore/search/HybridSearchRanker.java): chỉ gộp thứ hạng keyword/semantic bằng RRF, ưu tiên title khớp chính xác; không tự tính cosine.
+6. [BookService.java](src/main/java/com/bookstore/service/BookService.java): giữ bộ lọc, đọc lại ACTIVE/giá/kho sau lời gọi model, sort và phân trang.
+
+Comment tiếng Việt được đặt tại các điểm tích hợp Spring AI và những quyết định dễ nhầm. Không cần học nội bộ vector index để sử dụng ba abstraction trên.
+
+### Tại sao 768 chiều?
+
+EmbeddingGemma 300M xuất vector đầy đủ 768 số; cột `VECTOR(768)` phải khớp model. Đây không phải số từ/chủ đề. Không tăng tùy ý thành 769 hoặc 1.536; muốn vector lớn hơn phải chọn model hỗ trợ. Nhiều chiều hơn không bảo đảm chất lượng tốt hơn.
+
+Sách và câu tìm phải cùng model/không gian vector. **Không nhập vector Gemini trong file JSON cũ vào bảng Ollama**, dù cùng 768 chiều. Khi thay model, phiên bản model hoặc prefix, cập nhật signature và để job tạo lại chỉ mục; trong lúc chưa đủ dùng keyword fallback.
+
+Model digest đã kiểm tra trên máy phát triển: `85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1`. `model-revision` ghi digest trong signature; ứng dụng không tự phát hiện việc người dùng tải đè model. Khi thay model cần cập nhật `OLLAMA_MODEL_REVISION` hoặc thuộc tính `app.search.semantic.model-revision`. Các máy nhóm nên dùng cùng model/digest.
+
+### Đồng bộ và dữ liệu hiện hành
+
+- Một Document ngắn/sách ACTIVE, không chia chunk. Ghép tên/tác giả/NXB/thể loại/mô tả; giữ giới hạn text 1.500 Unicode code point, kèm prefix/title khi gửi model.
+- Mỗi lô tối đa 16 sách. Upsert theo ID; lỗi lô sau không xóa lô đã thành công, job sau tiếp tục từ hash đã lưu.
+- Xóa vector của sách bị xóa/ngừng ACTIVE. Giá và tồn không đưa vào text embedding nên thay hai trường này không gọi model lại.
+- Không giữ transaction nghiệp vụ trong lúc gọi Ollama. Trước response, đọc lại sách thật và các điều kiện lọc; không lấy giá/kho từ metadata.
+- Bảng thiếu hoặc chưa đủ hash: fallback thay vì giả báo AI đã sẵn sàng.
+
+### Chất lượng tìm kiếm
+
+Mọi câu tìm dùng cùng luồng embedding và ngưỡng 0,35. Không có bảng từ đồng nghĩa, ánh xạ từ khóa sang thể loại hoặc xử lý riêng cho một ví dụ người dùng nhập. Nhánh keyword khớp tên/tác giả/NXB; bộ lọc categoryId do người dùng chọn vẫn giữ như hiện tại.
+
+Document chỉ gồm dữ liệu catalog thật: tên, tác giả, NXB, thể loại và mô tả. Sau khi bỏ nhãn tổng hợp cũ, hash text đổi nên job tự tạo lại vector khi chạy backend mới; giữ Ollama chạy và chờ đồng bộ, không xóa bảng hoặc reset SQL.
+
+Truy vấn ngắn có thể không có kết quả nếu không khớp từ khóa và score dưới ngưỡng. Đánh giá chất lượng bằng dữ liệu mô tả và bộ câu thử, không thêm ngoại lệ chỉ để một câu cụ thể có kết quả.
+### Top-K, bộ lọc và phân trang
+
+Giới hạn bản đầu là 5.000 sách. K bao phủ số document trong chỉ mục hiện hành để không hụt kết quả khi lọc giá/kho/thể loại. Sau threshold, gộp keyword, đọc lại dữ liệu và lọc/sort xong mới tính `totalItems`, `totalPages`, page/size. Không đặt K=5 cho toàn API rồi lấy đó làm tổng catalog.
+
+Đây là cách dễ hiểu cho catalog nhỏ, chưa tối ưu cho hàng trăm nghìn sách. Database thực hiện cosine; Java chỉ nhận document/metadata/score. Spring AI 1.1.8 dùng truy vấn với khoảng cách, threshold và LIMIT; việc optimizer có dùng vector index cần kiểm tra query plan khi tối ưu, không mặc định khẳng định mọi truy vấn đều chạy ANN. Điểm bằng đúng threshold bị store loại vì truy vấn dùng dấu `<` cho khoảng cách. Score không phải xác suất đúng.
+
+### Cấu hình và trạng thái
+
+| Thuộc tính `app.search.semantic.*` | Mặc định | Ý nghĩa |
 |---|---|---|
-| `enabled` | false | Chủ động bật chức năng; file local hiện tại có thể bật riêng |
-| `model` | gemini-embedding-001 | Model embedding, dùng nhất quán cho sách/câu tìm |
-| `dimensions` | 768 | Kích thước vector; đổi giá trị sẽ làm cache cũ không hợp lệ |
-| `index-file` | ./.search-index/books.json | Đường dẫn tính từ working directory backend |
-| `min-similarity` | 0.55 | Ngưỡng nhánh ngữ nghĩa |
-| `max-books` | 5000 | Giới hạn catalog bản đầu, validation cho phép tối đa 5000 |
-| `initial-delay-ms` | 5000 | Trì hoãn tác vụ nền đầu tiên |
-| `refresh-ms` | 60000 | Khoảng nghỉ sau mỗi lần quét chỉ mục |
-| `query-cache-seconds` | 300 | TTL vector câu tìm trong bộ nhớ |
-| `requests-per-minute` | 60 | Giới hạn request API chung của một JVM, gồm cả lập chỉ mục |
-| `cooldown-seconds` | 60 | Tạm ngưng gọi nhà cung cấp sau lỗi |
+| `enabled` | false | Bật tìm kiếm ngữ nghĩa; file local có thể ghi đè |
+| `base-url` | localhost:11434 | Địa chỉ Ollama, do quản trị backend cấu hình |
+| `model` | embeddinggemma | Model retrieval 300M; bản này chỉ hỗ trợ họ embeddinggemma |
+| `model-revision` | digest nêu trên | Làm mất hiệu lực hash khi đổi phiên bản model |
+| `dimensions` | 768 | Khóa 768 để khớp migration/model đã chọn |
+| `min-similarity` | xem application.yml | Ngưỡng thử nghiệm, điều chỉnh bằng dữ liệu thật |
+| `max-books` | 5000 | Giới hạn chỉ mục/catalog của bản đầu |
+| `initial-delay-ms` | 5000 | Chờ trước job đầu tiên |
+| `refresh-ms` | 60000 | Khoảng nghỉ giữa các lần đồng bộ |
+| `timeout-seconds` | 15 | Timeout đọc một lời gọi Ollama; connect timeout 2 giây |
+| `cooldown-seconds` | 10 | Tạm ngưng gọi sau lỗi provider |
 
-Gateway còn giới hạn tối đa 2 request API đang chạy đồng thời. HTTP timeout kết nối 2 giây, timeout đọc 5 giây. Đây là giới hạn nội bộ, không thay thế quota/thanh toán của project Google. Khi thay model/số chiều, khởi động lại để bean và cache dùng cùng cấu hình. Cache file lớn hơn 64 MiB bị bỏ qua khi nạp; với cấu hình khác mặc định cần theo dõi kích thước file và bộ nhớ.
+Tối đa hai lời gọi embedding đồng thời, không đợi vô hạn khi bận. Thiếu model hoặc timeout được chuyển thành fallback, không kéo dài startup để tải model. Bật AI mà thiếu bảng cũng không chặn startup; truy vấn/job sẽ báo chưa sẵn sàng. Tắt AI không tạo model/store hoặc đọc bảng vector.
 
-Sau khi cập nhật Maven dependencies và cấu hình key:
+| `search.status` | Ý nghĩa |
+|---|---|
+| EMPTY_QUERY | Duyệt catalog, không tạo embedding câu tìm |
+| NO_CANDIDATES | Bộ lọc loại hết sách; không gọi Ollama, mode keyword |
+| DISABLED | AI tắt |
+| INDEXING | Chỉ mục thiếu hoặc hash/model signature chưa đúng |
+| INDEX_LIMIT | Vượt giới hạn hiện tại |
+| UNAVAILABLE | Ollama bận/lỗi, bảng chưa tạo hoặc truy vấn vector lỗi |
+| READY | Luồng vector thành công; mode hybrid |
 
-1. Restart backend từ thư mục backend để nạp class/config mới; Reload Maven không tự thay bean của tiến trình đang chạy.
-2. Chạy frontend và tải lại trang.
-3. Chờ chỉ mục đầu tiên được chuẩn bị. Có thể thử tìm theo tên sách trong lúc chờ.
-4. Nhập một nhu cầu liên quan đến mô tả sách hiện có, chọn Phù hợp nhất và kiểm tra message `Tìm theo ý nghĩa và từ khóa.`
+### Kiểm thử và tự đánh giá
 
-Trong lúc chỉ mục chưa sẵn sàng, có thể nhấn Tìm kiếm/Enter lại với cùng câu để gửi lại request; frontend làm mới query thay vì chỉ giữ kết quả fallback đã cache. Giao diện không tự gọi Gemini liên tục theo từng ký tự nhập.
-
-Ví dụ kiểm tra API bằng PowerShell:
+`mvn test` chạy unit/API test trên H2/mock; test commerce/session tắt AI tường minh. Test này không ghi DB cửa hàng. Những kiểm tra vector thật là opt-in:
 
 ```powershell
-$searchText = [uri]::EscapeDataString('tôi muốn bớt trì hoãn')
-Invoke-RestMethod "http://localhost:8080/api/books?q=$searchText&sort=relevance&page=0&size=12"
+# Tạo database test trống tên ecobook_vector_test trên server test của bạn.
+$env:VECTOR_TEST_DB_URL='jdbc:mariadb://127.0.0.1:3306/ecobook_vector_test'
+$env:VECTOR_TEST_DB_USER='YOUR_TEST_USER'
+$env:VECTOR_TEST_DB_PASSWORD='YOUR_TEST_PASSWORD'
+mvn '-Dtest=MariaDbVectorIntegrationTest' test
 ```
 
-API key chỉ gửi trong header `x-goog-api-key` đến host Google cố định; không ghép vào URL. Backend gửi văn bản catalog công khai và nội dung câu tìm; không tự đưa tài khoản, JWT, cookie, giỏ hoặc đơn hàng vào request. Log lỗi chỉ ghi loại lỗi và thông báo dự phòng, không ghi key, câu tìm hoặc raw response từ nhà cung cấp.
+Test từ chối URL không phải database test cục bộ; chỉ truncate/drop bảng vector trong database test. Không dùng tài khoản/URL production. Ollama phải chạy và có model. Test kiểm tra migration thật, upsert, xóa, metadata filter, score, restart không embed lại và thiếu bảng thì fallback.
 
-### Kiểm thử và đánh giá chất lượng
+Bộ 25 câu tại [search-questions.csv](src/test/resources/search-questions.csv), dùng để đánh giá chung chất lượng tìm kiếm. Để đo API thật:
 
-Các test dùng model giả lập, không dùng key thật hoặc phát sinh phí Google:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/MeasureSemanticSearch.ps1
+```
 
-- `HybridSearchRankerTest`: tìm không trùng tiêu đề, loại nội dung xa nghĩa, ưu tiên tên chính xác, gộp trùng và tie-break ổn định, cosine với vector chưa chuẩn hóa.
-- `GeminiEmbeddingModelTest`: mock HTTP xác nhận taskType/query/document, số chiều, nội dung request, header key; từ chối vector lỗi.
-- `BookSearchIndexTest`: lưu/nạp cache, chỉ tạo lại nội dung thay đổi, cache câu tìm, fallback provider lỗi, cache hỏng/mất key, giá/kho đổi không tái tạo vector.
-- `SemanticSearchApiTest`: H2 riêng và fixture model; kiểm tra ACTIVE, bộ lọc, giá/kho, phân trang, sort và fallback SQL khi model lỗi.
-- Frontend `HomePage.test.tsx`: mặc định relevance, giữ q/reset page khi đổi sort và hiển thị fallback đúng thực tế.
+Có thể truyền `-BaseUrl` và `-KeywordBaseUrl` để so hai backend bật/tắt AI. Script chỉ GET API, không đổi dữ liệu. Kết quả CSV mặc định ở `target/semantic-evaluation.csv`. Các bookId kỳ vọng dựa catalog seed 84 sách; phải sửa nhãn nếu catalog thay đổi. Hit@5 chỉ là tỷ lệ câu có ít nhất một sách kỳ vọng trong top 5, không phải độ chính xác chung. Nhãn hiện tại chưa liệt kê mọi sách có thể liên quan nên chưa dùng làm Precision/Recall đầy đủ. Mô tả seed còn chung chung; nhóm cần duyệt nhãn và bổ sung mô tả có nội dung thật khi đánh giá chính thức.
 
-Chạy `mvn test` trong backend; `npm.cmd test` và `npm.cmd run build` trong frontend. Test backend tắt import file local hoặc dùng key fixture, datasource H2 có guard; không dùng database cửa hàng.
+Kết quả đo của lần triển khai xem [báo cáo kiểm chứng](../docs/SPRING_AI_VERIFICATION.md).
 
-Test giả lập chứng minh luồng và tính đúng của bộ lọc/xếp hạng; **không đo chất lượng model Gemini thật**. Để nghiệm thu chất lượng, nhóm nên lập khoảng 20–30 câu hỏi từ catalog thật, gồm tên/tác giả chính xác, mô tả nhu cầu, truy vấn không phù hợp và truy vấn có bộ lọc. Với mỗi câu, xác định các bookId mong đợi rồi đo tỷ lệ tìm được trong top 5/top 10 và vị trí sách phù hợp đầu tiên. Điều chỉnh ngưỡng theo kết quả này, không tự xem điểm cosine là độ chính xác.
+### Sự cố và rollback
 
-### Xử lý sự cố thường gặp
-
-- **Luôn thấy kết quả từ khóa:** xem `search.status`. Kiểm tra enabled/key của tiến trình đang chạy, đã restart hay chưa và tác vụ chỉ mục có hoàn tất không.
-- **INDEXING kéo dài:** xem log `Search index refresh deferred`, quyền ghi thư mục cache, kết nối Google và quota API; một lô lỗi sẽ được thử lại sau, không cần reset database.
-- **UNAVAILABLE:** có thể do key/quyền/model/quota/timeout hoặc giới hạn nội bộ. Kiểm tra project trong AI Studio và mạng của chính tiến trình Java; Gemini Plus không mặc định cấp API không giới hạn. Không đưa key vào log để debug.
-- **Tìm ngữ nghĩa ít liên quan:** kiểm tra mô tả sách, phần 1.500 ký tự đã được lập chỉ mục, ngưỡng và bộ đánh giá; bổ sung mô tả thật thay vì tạo nội dung sách không được kiểm chứng.
-- **Đổi nội dung nhưng chưa thấy kết quả mới:** chờ chu kỳ quét. Request cần vector mới sẽ dùng từ khóa trong lúc chờ; đổi giá/kho không phải chờ tạo embedding.
-- **Tắt AI để chẩn đoán:** đặt `app.search.semantic.enabled=false` và restart; catalog/từ khóa và các chức năng bán hàng tiếp tục hoạt động.
-
-Nguồn kỹ thuật: [Spring AI 1.1 Google embeddings](https://docs.spring.io/spring-ai/reference/1.1/api/embeddings/google-genai-embeddings-text.html), [Gemini embeddings](https://ai.google.dev/gemini-api/docs/embeddings), [quản lý API key](https://ai.google.dev/gemini-api/docs/api-key). Không sao chép ví dụ cấu hình Spring AI 2.x vào dự án đang dùng 1.1.x.
-
+- Luôn keyword: kiểm tra metadata, cờ enabled, đã restart, model có trong `ollama list`, URL đúng và migration đã chạy trên đúng database.
+- INDEXING kéo dài: xem `Vector index refresh deferred`, kiểm tra kết nối/quyền bảng và Ollama. Không cần reset database.
+- UNAVAILABLE: kiểm tra model/timeout/bảng; chờ cooldown và thử lại. Backend không gửi câu tìm đến Google, không log raw response hoặc secret.
+- Kết quả xa nghĩa: xem dữ liệu mô tả, bộ câu thử và threshold; tăng số chiều không tự giải quyết vấn đề.
+- Muốn tắt: đặt `app.search.semantic.enabled=false`, restart. Bảng vector được giữ để phục hồi; không cần xóa dữ liệu.
 ## Kiểm tra
+
+
 
 `mvn test` hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1 -Test` chạy test H2 in-memory riêng, không đụng DB thật. Test gồm quyền, BLOCKED, logout/token, giỏ, rollback, idempotency và hai khách tranh tồn cuối. H2 không đủ chứng minh hành vi khóa của MariaDB.
 
 Để chạy cùng suite trên MariaDB, **tạo database trống riêng `ecobook_test`** rồi đặt `TEST_DB_URL=jdbc:mariadb://localhost:3306/ecobook_test`, `TEST_DB_DRIVER=org.mariadb.jdbc.Driver`, `TEST_DB_USER`, `TEST_DB_PASSWORD`; chạy `mvn test`. Suite tạo/xóa schema test và chỉ chấp nhận H2 in-memory hoặc database tên `ecobook_test`. Không đặt URL trỏ database ứng dụng.
 
 Nguồn tham khảo cấu hình: [Spring Boot 3.5 properties](https://docs.spring.io/spring-boot/3.5/appendix/application-properties/), [Spring Security session management](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html).
+
+## Gỡ bảng tracking cũ (tùy chọn)
+
+Theo yêu cầu người dùng, tracking đã được gỡ khỏi frontend/backend, bao gồm API, job, cấu hình, test và migration tạo bảng. Hệ thống chỉ tập trung vào tìm kiếm keyword + Ollama/MariaDB Vector. Bảng search_events đã tạo trước đây không còn được đọc/ghi; chưa xóa dữ liệu cũ tự động.
+
+Để dọn hẳn bảng này, dừng backend cũ, chọn đúng database ecobook_db trong HeidiSQL rồi chạy [remove-search-tracking.sql](scripts/remove-search-tracking.sql). Lệnh DROP TABLE xóa bảng search_events cùng lịch sử sự kiện; sao lưu nếu cần giữ thống kê cũ. Script không đụng books hoặc book_search_vectors và không phải SQL reset. Chạy lại backend mới và tải lại frontend để ngừng gửi/nhận sự kiện.
+## Các thư mục phụ trong backend
+
+| Thư mục | Ý nghĩa và cách dọn |
+|---|---|
+| `.backups` | Bản sao lưu SQL trước các lần thay đổi database; giữ để phục hồi, không cần cho runtime. Không commit vì có thể chứa dữ liệu thật. |
+| `.m2` | Kho dependency Maven đã tải cho các lệnh dùng `-Dmaven.repo.local=...`; không phải mã nguồn. Giữ khi cần build offline, xóa sẽ phải tải lại nếu build vẫn trỏ vào đây. |
+| `.format-work` | File formatter/probe/log tạm của các lượt kiểm tra cũ, không có tham chiếu trong code hiện tại; có thể xóa. |
+| `.search-index` | Thư mục chỉ mục cũ, hiện rỗng; vector hiện ở MariaDB `book_search_vectors`, có thể xóa thư mục này. |
+| `scripts` | Giữ MeasureSemanticSearch.ps1 để đo tìm kiếm và remove-search-tracking.sql để dọn bảng cũ thủ công. Không phải code tự chạy khi backend khởi động. |
+
+Script CheckJavaSyntax.java cũ đã xóa vì Maven hiện biên dịch/kiểm thử đầy đủ. Trong phiên dọn ngày 2026-11-09, công cụ bị chính sách môi trường chặn xóa thư mục nên `.format-work` và `.search-index` vẫn còn; có thể xóa thủ công bằng Explorer. Không xóa bản backup/cache Maven hoặc dữ liệu MariaDB.

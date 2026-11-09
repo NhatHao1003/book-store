@@ -214,7 +214,9 @@ export default function HomePage() {
               const next = new URLSearchParams(params);
               next.set('sort', e.target.value);
               next.delete('page');
-              setParams(next, { preventScrollReset: true });
+              setParams(next, {
+                preventScrollReset: true,
+              });
             }}
           >
             <option value="relevance">Phù hợp nhất</option>
@@ -289,7 +291,9 @@ export default function HomePage() {
               onClick={() => {
                 const next = new URLSearchParams(params);
                 next.set('page', String(page - 1));
-                setParams(next, { preventScrollReset: true });
+                setParams(next, {
+                  preventScrollReset: true,
+                });
               }}
             >
               Trang trước
@@ -306,7 +310,9 @@ export default function HomePage() {
               onClick={() => {
                 const next = new URLSearchParams(params);
                 next.set('page', String(page + 1));
-                setParams(next, { preventScrollReset: true });
+                setParams(next, {
+                  preventScrollReset: true,
+                });
               }}
             >
               Trang sau

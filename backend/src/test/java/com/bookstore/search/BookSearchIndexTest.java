@@ -1,56 +1,26 @@
 package com.bookstore.search;
 
 import com.bookstore.dto.ApiDtos.BookResponse;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.embedding.*;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import java.sql.ResultSet;
+import java.util.*;
+import java.util.stream.IntStream;
 
 import static com.bookstore.search.HybridSearchRankerTest.book;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class BookSearchIndexTest {
-    @TempDir
-    Path directory;
-
-    static SemanticSearchProperties properties(Path file) {
-        return new SemanticSearchProperties(true, "gemini-embedding-001", 128, file,
-                0.55, 5000, 60000, 300, 60, 60);
-    }
-
-    static final class FakeModel implements EmbeddingModel {
-        int documents;
-        int queries;
-        boolean fail;
-        Runnable afterQuery = () -> {};
-
-        public float[] embed(Document document) {
-            return embed(document.getText());
-        }
-
-        public EmbeddingResponse call(EmbeddingRequest request) {
-            if (fail)
-                throw new IllegalStateException("Fixture service failure");
-            if (((GeminiEmbeddingOptions) request.getOptions()).taskType().equals("RETRIEVAL_DOCUMENT"))
-                documents += request.getInstructions().size();
-            else {
-                queries += request.getInstructions().size();
-                afterQuery.run();
-            }
-            var result = new ArrayList<Embedding>();
-            for (int i = 0; i < request.getInstructions().size(); i++) {
-                float[] vector = new float[128];
-                vector[0] = 1;
-                result.add(new Embedding(vector, i));
-            }
-            return new EmbeddingResponse(result);
-        }
+    static SemanticSearchProperties properties() {
+        return new SemanticSearchProperties(true, "http://localhost:11434", "embeddinggemma", "test-revision",
+                768, 0.5, 5000, 60000, 15, 0);
     }
 
     static final class Catalog extends SearchCatalog {
@@ -66,106 +36,145 @@ class BookSearchIndexTest {
         }
     }
 
-    @Test
-    void persistsVectorsReusesUnchangedBooksAndRebuildsChangedDescriptions() {
-        var catalog = new Catalog();
-        catalog.books = List.of(book(1, "Thói quen xanh", "Nội dung đầu tiên"));
-        var model = new FakeModel();
-        var settings = properties(directory.resolve("books.json"));
-        var gateway = new EmbeddingGateway(model, settings, "fixture-key");
-        var index = new BookSearchIndex(catalog, gateway, settings, new ObjectMapper());
-        index.refresh();
-        index.refresh();
-        assertEquals(1, model.documents);
-        assertTrue(Files.isRegularFile(settings.indexFile()));
+    /** Bảng giả giữ document qua restart đối tượng; integration test dùng MariaDB thật. */
+    static final class Fixture {
+        final Catalog catalog = new Catalog();
+        final Map<String, Document> saved = new LinkedHashMap<>();
+        final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        final VectorStore store = mock(VectorStore.class);
+        final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        int embedded;
+        int batches;
+        int failAtBatch = Integer.MAX_VALUE;
 
-        var restarted = new BookSearchIndex(catalog, gateway, settings, new ObjectMapper());
-        restarted.refresh();
-        assertEquals(1, model.documents);
-        assertTrue(restarted.vectorsFor(catalog.books).isPresent());
+        @SuppressWarnings("unchecked")
+        Fixture() {
+            beans.registerSingleton("vectorStore", store);
+            when(jdbc.query(anyString(), any(RowMapper.class), eq(5001))).thenAnswer(invocation -> {
+                RowMapper<Object> mapper = invocation.getArgument(1);
+                var result = new ArrayList<Object>();
+                for (var document : saved.values()) {
+                    var rs = mock(ResultSet.class);
+                    when(rs.getString(1)).thenReturn(document.getId());
+                    when(rs.getString(2)).thenReturn((String) document.getMetadata().get("contentHash"));
+                    when(rs.getString(3)).thenReturn((String) document.getMetadata().get("modelSignature"));
+                    result.add(mapper.mapRow(rs, result.size()));
+                }
+                return result;
+            });
+            doAnswer(invocation -> {
+                if (++batches == failAtBatch) {
+                    throw new IllegalStateException("Test provider unavailable");
+                }
+                List<Document> documents = invocation.getArgument(0);
+                documents.forEach(document -> saved.put(document.getId(), document));
+                embedded += documents.size();
+                return null;
+            }).when(store).add(anyList());
+            doAnswer(invocation -> {
+                List<String> ids = invocation.getArgument(0);
+                ids.forEach(saved::remove);
+                return null;
+            }).when(store).delete(anyList());
+        }
 
-        catalog.books = List.of(book(1, "Thói quen xanh", "Nội dung đã cập nhật"));
-        assertTrue(restarted.vectorsFor(catalog.books).isEmpty());
-        restarted.refresh();
-        assertEquals(2, model.documents);
-        assertTrue(restarted.vectorsFor(catalog.books).isPresent());
+        BookSearchIndex index() {
+            return new BookSearchIndex(catalog, beans.getBeanProvider(VectorStore.class), jdbc, properties());
+        }
     }
 
     @Test
-    void cachesQueriesAndFallsBackWhenProviderFails() {
-        var catalog = new Catalog();
-        catalog.books = List.of(book(1, "Thói quen xanh", "Bớt trì hoãn"));
-        var model = new FakeModel();
-        var settings = properties(directory.resolve("books.json"));
-        var gateway = new EmbeddingGateway(model, settings, "fixture-key");
-        var index = new BookSearchIndex(catalog, gateway, settings, new ObjectMapper());
-        var search = new SemanticBookSearch(index, gateway, settings);
-        assertEquals("INDEXING", search.search("bớt trì hoãn", catalog.books).metadata().status());
+    void reusesStoredHashesAfterRestartAndReembedsOnlyChangedContent() {
+        var fixture = new Fixture();
+        fixture.catalog.books = List.of(book(1, "Thói quen", "Nội dung đầu tiên"));
+        var index = fixture.index();
+        assertEquals("INDEXING", index.check(fixture.catalog.books).status());
         index.refresh();
-        assertTrue(search.search("bớt trì hoãn", catalog.books).hybrid());
-        assertTrue(search.search("bớt trì hoãn", catalog.books).hybrid());
-        assertEquals(1, model.queries);
-
-        model.fail = true;
-        var failed = search.search("tập trung hơn", catalog.books);
-        assertFalse(failed.hybrid());
-        assertEquals("UNAVAILABLE", failed.metadata().status());
+        fixture.index().refresh();
+        assertEquals(1, fixture.embedded);
+        assertEquals("READY", fixture.index().check(fixture.catalog.books).status());
+        fixture.catalog.books = List.of(book(1, "Thói quen", "Nội dung đã sửa"));
+        assertEquals("INDEXING", index.check(fixture.catalog.books).status());
+        index.refresh();
+        assertEquals(2, fixture.embedded);
+        assertEquals(1, fixture.saved.size());
     }
 
     @Test
-    void recoversFromCorruptCacheAndMissingKeyDoesNotCallModel() throws Exception {
-        var file = directory.resolve("books.json");
-        Files.writeString(file, "broken JSON");
-        var catalog = new Catalog();
-        catalog.books = List.of(book(1, "Sách", "Nội dung"));
-        var model = new FakeModel();
-        var settings = properties(file);
-        var gateway = new EmbeddingGateway(model, settings, "");
-        var index = new BookSearchIndex(catalog, gateway, settings, new ObjectMapper());
-        index.refresh();
-        assertEquals("MISSING_KEY", index.status());
-        assertEquals(0, model.documents);
-    }
-
-    @Test
-    void changingPriceAndStockDoesNotReembedTheBook() {
-        var catalog = new Catalog();
+    void priceAndStockDoNotReembedButInactiveBooksAreRemoved() {
+        var fixture = new Fixture();
         var original = book(1, "Sách", "Nội dung");
-        catalog.books = List.of(original);
-        var model = new FakeModel();
-        var settings = properties(directory.resolve("books.json"));
-        var gateway = new EmbeddingGateway(model, settings, "fixture-key");
-        var index = new BookSearchIndex(catalog, gateway, settings, new ObjectMapper());
+        fixture.catalog.books = List.of(original);
+        var index = fixture.index();
         index.refresh();
-        catalog.books = List.of(new BookResponse(original.id(), original.title(), original.author(),
+        fixture.catalog.books = List.of(new BookResponse(original.id(), original.title(), original.author(),
                 original.publisher(), original.category(), original.categoryId(), original.price().add(java.math.BigDecimal.TEN),
                 original.originalPrice(), 0, original.coverUrl(), original.rating(), original.description(), false, false));
         index.refresh();
-        assertEquals(1, model.documents);
-        assertTrue(index.vectorsFor(catalog.books).isPresent());
+        assertEquals(1, fixture.embedded);
+        fixture.catalog.books = List.of();
+        index.refresh();
+        assertTrue(fixture.saved.isEmpty());
     }
 
     @Test
-    void resumesSuccessfulBatchesAfterTheRequestBudgetIsExhausted() {
-        var catalog = new Catalog();
-        catalog.books = java.util.stream.IntStream.rangeClosed(1, 17)
-                .mapToObj(id -> book(id, "Sách " + id, "Nội dung")).toList();
-        var model = new FakeModel();
-        var base = properties(directory.resolve("books.json"));
-        var limited = new SemanticSearchProperties(true, base.model(), base.dimensions(), base.indexFile(),
-                base.minSimilarity(), base.maxBooks(), base.refreshMs(), base.queryCacheSeconds(), 1, 60);
-        var firstGateway = new EmbeddingGateway(model, limited, "fixture-key");
-        var index = new BookSearchIndex(catalog, firstGateway, limited, new ObjectMapper());
+    void resumesSuccessfulBatchesAndDoesNotAcceptAnOldModelSignature() {
+        var fixture = new Fixture();
+        fixture.catalog.books = IntStream.rangeClosed(1, 17).mapToObj(id -> book(id, "Sách " + id, "Nội dung")).toList();
+        fixture.failAtBatch = 2;
+        var index = fixture.index();
         index.refresh();
-        assertEquals(16, model.documents);
-        assertEquals("UNAVAILABLE", index.status());
-        assertTrue(index.vectorsFor(catalog.books).isEmpty());
+        assertEquals(16, fixture.embedded);
+        assertEquals("INDEXING", index.check(fixture.catalog.books).status());
+        fixture.index().refresh();
+        assertEquals(17, fixture.embedded);
+        assertEquals("READY", index.check(fixture.catalog.books).status());
+        var document = fixture.saved.values().iterator().next();
+        document.getMetadata().put("modelSignature", "gemini-old-model");
+        assertEquals("INDEXING", index.check(fixture.catalog.books).status());
+        index.refresh();
+        assertEquals(18, fixture.embedded);
+    }
 
-        var nextWindow = new EmbeddingGateway(model, limited, "fixture-key");
-        var resumed = new BookSearchIndex(catalog, nextWindow, limited, new ObjectMapper());
-        resumed.refresh();
-        assertEquals(17, model.documents);
-        assertEquals("READY", resumed.status());
-        assertTrue(resumed.vectorsFor(catalog.books).isPresent());
+    @Test
+    void disabledIndexNeverTouchesTheDatabaseOrProvider() {
+        var settings = properties();
+        var disabled = new SemanticSearchProperties(false, settings.baseUrl(), settings.model(), settings.modelRevision(),
+                settings.dimensions(), settings.minSimilarity(), settings.maxBooks(), settings.refreshMs(), 15, 0);
+        var jdbc = mock(JdbcTemplate.class);
+        var beans = new DefaultListableBeanFactory();
+        var index = new BookSearchIndex(new Catalog(), beans.getBeanProvider(VectorStore.class), jdbc, disabled);
+        index.refresh();
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void oversizedCatalogUsesKeywordFallbackEvenForAFilteredSubset() {
+        var fixture = new Fixture();
+        fixture.catalog.books = IntStream.rangeClosed(1, 5001).mapToObj(id -> book(id, "Sách " + id, "")).toList();
+        var index = fixture.index();
+        index.refresh();
+        assertEquals("INDEX_LIMIT", index.check(fixture.catalog.books.subList(0, 1)).status());
+        verifyNoInteractions(fixture.store);
+    }
+
+    @Test
+    void embedsOnlyCatalogTextAndRebuildsWhenTheCategoryChanges() {
+        var fixture = new Fixture();
+        var economics = HybridSearchRankerTest.inCategory(book(6, "Tư Bản Thế Kỷ 21", "Mô tả gốc"),
+                "Kinh Doanh & Khởi Nghiệp");
+        fixture.catalog.books = List.of(economics);
+        var index = fixture.index();
+        index.refresh();
+        var text = fixture.saved.get(BookSearchIndex.documentId(6)).getText();
+        assertFalse(text.contains("Chủ đề tìm kiếm:"));
+        assertFalse(text.contains("kinh tế"));
+        assertTrue(text.contains("Thể loại: Kinh Doanh & Khởi Nghiệp"));
+        assertTrue(text.contains("Mô tả gốc"));
+        fixture.catalog.books = List.of(HybridSearchRankerTest.inCategory(economics, "Văn Học & Tiểu Thuyết"));
+        assertEquals("INDEXING", index.check(fixture.catalog.books).status());
+        index.refresh();
+        assertEquals(2, fixture.embedded);
+        assertFalse(fixture.saved.get(BookSearchIndex.documentId(6)).getText().contains("kinh tế"));
     }
 }

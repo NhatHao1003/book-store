@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
-        "ADMIN_EMAIL=", "ADMIN_PASSWORD="})
+        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false"})
 @ContextConfiguration(initializers = CommerceApiTest.TestDatabaseGuard.class)
 class CartSessionHttpTest {
     @LocalServerPort

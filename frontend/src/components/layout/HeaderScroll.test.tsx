@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import RouteScroll from '../common/RouteScroll';
@@ -30,6 +30,11 @@ const originalScroll = Object.getOwnPropertyDescriptor(
 );
 let client: QueryClient;
 
+function Location() {
+  const location = useLocation();
+  return <output aria-label="URL hiện tại">{location.search}</output>;
+}
+
 function page(path = '/cart') {
   render(
     <StrictMode>
@@ -37,6 +42,7 @@ function page(path = '/cart') {
         <MemoryRouter initialEntries={[path]}>
           <RouteScroll />
           <Header />
+          <Location />
           <Routes>
             <Route
               path="/"
@@ -87,6 +93,51 @@ afterEach(() => {
 });
 
 describe('Header search scrolling', () => {
+  it('does not scroll when focusing or editing a search before submitting', async () => {
+    const user = userEvent.setup();
+    page('/?q=sách#catalog');
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    const input = screen.getByRole('textbox', { name: 'Tìm kiếm sách' });
+    await user.click(input);
+    await user.type(input, ' mới');
+    await user.clear(input);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('URL hiện tại').textContent).toBe('?q=sách');
+  });
+
+  it('clears the applied search and page while keeping filters and input focus', async () => {
+    const user = userEvent.setup();
+    page('/?q=sách&category=Kỹ+năng&sort=price_asc&page=2#catalog');
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }));
+    const input = screen.getByRole('textbox', {
+      name: 'Tìm kiếm sách',
+    }) as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    const params = new URLSearchParams(
+      screen.getByLabelText('URL hiện tại').textContent ?? '',
+    );
+    expect(params.has('q')).toBe(false);
+    expect(params.has('page')).toBe(false);
+    expect(params.get('category')).toBe('Kỹ năng');
+    expect(params.get('sort')).toBe('price_asc');
+    expect(screen.queryByRole('button', { name: 'Xóa tìm kiếm' })).toBeNull();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears an unsubmitted draft without leaving the current page', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.type(
+      screen.getByRole('textbox', { name: 'Tìm kiếm sách' }),
+      'sách',
+    );
+    await user.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }));
+    expect(screen.getByText('Giỏ sách')).toBeTruthy();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('scrolls to the catalog from another page and on repeated or changed searches', async () => {
     const user = userEvent.setup();
     page();

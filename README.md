@@ -9,7 +9,7 @@ EcoBook gồm frontend React/TypeScript và REST API Spring Boot, lưu dữ li�
 | Backend | Java 21, Spring Boot 3.5.13, Spring Security, Spring Data JPA |
 | Frontend | React 19, TypeScript, Vite 7, Ant Design 5, Tailwind CSS 3 |
 | Database | MariaDB, mặc định database `ecobook_db` |
-| Tìm kiếm ngữ nghĩa | Spring AI 1.1.8, Gemini embedding; tùy chọn bật |
+| Tìm kiếm ngữ nghĩa | Spring AI 1.1.8, Ollama EmbeddingGemma, MariaDB Vector; tùy chọn bật |
 
 ```text
 book-store/
@@ -23,7 +23,7 @@ book-store/
 - JDK 21 và Maven 3.6.3 trở lên; có thể dùng Maven tích hợp trong IntelliJ IDEA.
 - Node.js 22.12 trở lên và npm để chạy frontend Vite 7.
 - MariaDB đang chạy, tài khoản có quyền truy cập database ứng dụng.
-- Kết nối mạng để tải dependency; cần kết nối Google nếu bật Gemini.
+- Kết nối mạng để tải dependency/model; Ollama chạy local nếu bật tìm kiếm ngữ nghĩa.
 
 ## Chạy project
 
@@ -32,6 +32,8 @@ book-store/
 Nếu đã có `ecobook_db` với schema hiện tại, giữ nguyên database đó. Backend dùng `ddl-auto=validate`, không tự tạo bảng hoặc chạy SQL khởi tạo.
 
 Với môi trường mới, mở [backend/database.sql](backend/database.sql) bằng HeidiSQL hoặc công cụ MariaDB và kiểm tra trước khi thực thi. **Đây là script reset, xóa dữ liệu cũ trong database đích. Chỉ chạy khi khởi tạo môi trường có thể xóa dữ liệu.** Không cần chạy lại SQL khi cập nhật giao diện hoặc bật tìm kiếm ngữ nghĩa.
+
+Trên database có sẵn, dùng migration bổ sung V1 cho bảng vector; xem hướng dẫn backend khi dựng môi trường khác. Không chạy lại SQL reset.
 
 ### 2. Cấu hình và chạy backend
 
@@ -109,6 +111,7 @@ Trang chủ lấy thể loại và catalog từ `GET /api/categories`, `GET /api
 
 Khi bật tìm kiếm ngữ nghĩa, backend kết hợp kết quả từ khóa với độ gần nghĩa của vector bằng RRF. Tên sách khớp chính xác được ưu tiên. Các điều kiện giá và tồn kho vẫn dùng bộ lọc riêng; câu như “dưới 150 nghìn” chưa tự chuyển thành bộ lọc giá.
 
+
 ### Đăng ký, đăng nhập và đăng xuất
 
 Đăng ký công khai luôn tạo `CUSTOMER`; mật khẩu lưu bằng BCrypt. Đăng nhập trả JWT, frontend lưu token trong localStorage và dùng Redux cho trạng thái auth. Backend kiểm tra token và tài khoản, từ chối tài khoản `BLOCKED`.
@@ -135,21 +138,20 @@ Gửi lại cùng key của tài khoản trả đơn cũ, tránh tạo đơn ho�
 
 Đơn COD mới có trạng thái `PENDING`, thanh toán `UNPAID`. Trang `/checkout/success?order={id}` đọc lại đơn qua `GET /api/orders/{id}`; chỉ chủ đơn được xem. Đặt đơn thành công chưa có nghĩa đã giao hoặc đã thu tiền.
 
-### Tìm kiếm Spring AI/Gemini
+### Tìm kiếm Spring AI/Ollama
 
-Để bật, bổ sung vào `backend/application-local.properties` rồi restart backend:
+Chạy Ollama và tải model `ollama pull embeddinggemma`. Trên MariaDB 11.8.9, chọn đúng database trong HeidiSQL và chạy migration bổ sung [V1__book_search_vectors.sql](backend/src/main/resources/db/migration/V1__book_search_vectors.sql); không chạy lại script reset.
+
+Đặt trong `backend/application-local.properties` rồi restart backend:
 
 ```properties
 app.search.semantic.enabled=true
-spring.ai.google.genai.embedding.api-key=YOUR_GEMINI_API_KEY
+app.search.semantic.base-url=http://localhost:11434
 ```
 
-Backend ghép tên/tác giả/NXB/thể loại/mô tả thành một văn bản cho mỗi sách `ACTIVE`, rồi dùng `gemini-embedding-001` tạo vector 768 chiều. Chỉ mục lưu trong RAM và file `backend/.search-index/books.json`; hiện chưa dùng vector database riêng.
+Spring AI dùng model EmbeddingGemma 300M tạo vector 768 chiều cho mỗi sách ACTIVE và câu tìm; lưu/truy vấn bằng MariaDBVectorStore trong bảng `book_search_vectors`. Job nền quét mỗi 60 giây, hash giúp chỉ tạo lại vector khi nội dung đổi. Java gộp thứ hạng keyword/semantic bằng RRF rồi đọc lại dữ liệu thật, lọc/sort/phân trang. Bản đầu giữ giới hạn 5.000 sách và chưa cache câu tìm.
 
-Tác vụ nền bắt đầu sau 5 giây và quét lại với khoảng nghỉ mặc định 60 giây. Nội dung không đổi được dùng lại vector; thay giá/tồn không cần tạo lại. Câu tìm được tạo vector riêng, cache trong RAM 300 giây, tối đa 256 câu; backend so cosine với vector sách và gộp thứ hạng từ khóa.
-
-Nếu tắt chức năng, thiếu key, chỉ mục chưa đủ hoặc provider lỗi, hệ thống dùng tìm từ khóa. Kiểm tra metadata `search.mode=hybrid`, `search.status=READY` để biết request đã dùng tìm kết hợp. API key chỉ nằm ở backend. Chi tiết code, vector, cấu hình và fallback: [backend/README.md](backend/README.md).
-
+AI tắt, chỉ mục chưa đủ hoặc Ollama/bảng vector lỗi thì dùng SQL từ khóa. Metadata `search.mode=hybrid`, `search.status=READY` xác nhận luồng kết hợp. Không cần API key Google; không trộn vector Gemini cũ. Xem [hướng dẫn dễ thực hành](backend/README.md) và [kết quả kiểm chứng](docs/SPRING_AI_VERIFICATION.md).
 ## Kiến trúc xử lý
 
 ```mermaid
@@ -160,12 +162,14 @@ flowchart LR
     Repo --> DB[(MariaDB)]
     Service <--> Session[HttpSession: giỏ hàng]
     Service --> Search[Tìm kiếm: chỉ mục và xếp hạng]
-    Search -->|Tạo embedding| Gemini[Gemini API]
+    Search -->|Spring AI tạo embedding| Ollama[Ollama local]
+    Search -->|Spring AI truy vấn vector| DB
 ```
 
 TanStack Query quản lý dữ liệu server. Axios gửi cookie phiên và JWT khi đăng nhập; request ghi có `X-Requested-With: XMLHttpRequest`. Backend quyết định phân quyền, validation, giá và tổng tiền. Lỗi API được hiển thị trên giao diện; không tự thay bằng dữ liệu bán hàng mô phỏng.
 
 ## Kiểm tra và build
+
 
 Backend, từ thư mục `backend`:
 
@@ -189,7 +193,8 @@ Build frontend tạo thư mục `frontend/dist`; đây là bước build, cần 
 
 Các luồng trên đã có code. Chưa triển khai giao diện/API quản trị đầy đủ, email xác nhận, VNPay, hủy đơn, lịch sử đơn phân trang, gửi đánh giá mới hoặc chatbot. Dữ liệu mẫu có đơn/đánh giá/tin tức không đồng nghĩa đã có chức năng tương ứng.
 
-Chạy các lệnh kiểm tra ở trên trong môi trường của bạn trước khi triển khai. Test tìm kiếm dùng model/HTTP giả lập; chúng kiểm tra luồng xử lý, không đo chất lượng Gemini thật. Cần kiểm tra thêm luồng mua hàng trên MariaDB và đánh giá tìm kiếm với catalog thực tế.
+Test mặc định dùng H2/mock; integration vector thật được bật riêng bằng biến môi trường trên database test có guard. Đã có phép đo API Ollama/MariaDB trên catalog 84 sách; xem báo cáo kiểm chứng, bao gồm giới hạn nhãn/chất lượng và frontend chưa kiểm tra trực quan.
 
 - [Backend: API, cấu hình, tìm kiếm và kiểm thử](backend/README.md)
+- [Học Spring AI và MariaDB Vector từ lý thuyết đến từng dòng code](VectorDatabase.md)
 - [Frontend: giao diện, công cụ và luồng sử dụng](frontend/README.md)

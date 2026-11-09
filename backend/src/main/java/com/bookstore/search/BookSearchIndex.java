@@ -1,15 +1,16 @@
 package com.bookstore.search;
 
 import com.bookstore.dto.ApiDtos.BookResponse;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
@@ -18,86 +19,95 @@ import java.util.*;
 public class BookSearchIndex {
     private static final Logger log = LoggerFactory.getLogger(BookSearchIndex.class);
     private final SearchCatalog catalog;
-    private final EmbeddingGateway gateway;
+    private final VectorStore store;
+    private final JdbcTemplate jdbc;
     private final SemanticSearchProperties properties;
-    private final ObjectMapper json;
-    private volatile Map<Integer, Entry> entries = Map.of();
-    private volatile String status = "INDEXING";
+    private volatile boolean catalogLimitExceeded;
 
-    public BookSearchIndex(SearchCatalog catalog, EmbeddingGateway gateway,
-                           SemanticSearchProperties properties, ObjectMapper json) {
+    public BookSearchIndex(SearchCatalog catalog, ObjectProvider<VectorStore> stores,
+                           JdbcTemplate jdbc, SemanticSearchProperties properties) {
         this.catalog = catalog;
-        this.gateway = gateway;
+        this.store = stores.getIfAvailable();
+        this.jdbc = jdbc;
         this.properties = properties;
-        this.json = json;
-        load();
     }
 
-    public String status() {
-        String configured = gateway.configurationStatus();
-        return "READY".equals(configured) ? status : configured;
-    }
-
-    public Optional<Map<Integer, float[]>> vectorsFor(List<BookResponse> books) {
-        var snapshot = entries;
-        var result = new HashMap<Integer, float[]>();
-        for (var book : books) {
-            var entry = snapshot.get(book.id());
-            if (entry == null || !entry.hash().equals(hash(book)))
-                return Optional.empty();
-            result.put(book.id(), entry.vector());
+    public State check(List<BookResponse> books) {
+        if (catalogLimitExceeded) {
+            return new State("INDEX_LIMIT", 0);
         }
-        return Optional.of(result);
+        var entries = entries();
+        if (entries.size() > properties.maxBooks()) {
+            return new State("INDEX_LIMIT", 0);
+        }
+        if (entries.values().stream().anyMatch(entry -> !properties.signature().equals(entry.signature()))) {
+            return new State("INDEXING", 0);
+        }
+        for (var book : books) {
+            var stored = entries.get(documentId(book.id()));
+            if (stored == null || !hash(book).equals(stored.hash())) {
+                return new State("INDEXING", 0);
+            }
+        }
+        return new State("READY", entries.size());
     }
 
     @Scheduled(initialDelayString = "${app.search.semantic.initial-delay-ms:5000}",
             fixedDelayString = "${app.search.semantic.refresh-ms:60000}")
     public synchronized void refresh() {
-        if (!"READY".equals(gateway.configurationStatus()))
+        if (!properties.enabled() || store == null) {
             return;
+        }
         try {
+            // Snapshot kết thúc transaction đọc trước khi Spring AI gọi Ollama.
             var books = catalog.snapshot(properties.maxBooks());
-            if (books.size() > properties.maxBooks()) {
-                status = "INDEX_LIMIT";
+            catalogLimitExceeded = books.size() > properties.maxBooks();
+            if (catalogLimitExceeded) {
                 return;
             }
-            var next = new LinkedHashMap<Integer, Entry>();
-            var missing = new ArrayList<BookResponse>();
+            var existing = entries();
+            var activeIds = new HashSet<String>();
+            var changed = new ArrayList<Document>();
             for (var book : books) {
-                String hash = hash(book);
-                var cached = entries.get(book.id());
-                if (cached != null && hash.equals(cached.hash()))
-                    next.put(book.id(), cached);
-                else
-                    missing.add(book);
-            }
-
-            boolean changed = entries.size() != next.size() || !missing.isEmpty();
-            entries = Map.copyOf(next);
-
-            for (int start = 0; start < missing.size(); start += 16) {
-                var batch = missing.subList(start, Math.min(start + 16, missing.size()));
-                var vectors = gateway.embed(batch.stream().map(BookSearchIndex::text).toList(), "RETRIEVAL_DOCUMENT");
-                if (vectors.size() != batch.size())
-                    throw new IllegalStateException("Invalid document batch size");
-                for (int i = 0; i < batch.size(); i++) {
-                    if (!GeminiEmbeddingModel.valid(vectors.get(i), properties.dimensions()))
-                        throw new IllegalStateException("Invalid document vector");
-                    var book = batch.get(i);
-                    next.put(book.id(), new Entry(hash(book), vectors.get(i)));
+                String id = documentId(book.id());
+                activeIds.add(id);
+                var stored = existing.get(id);
+                if (stored == null || !hash(book).equals(stored.hash())
+                        || !properties.signature().equals(stored.signature())) {
+                    // Document = text để embedding + metadata để liên kết về sách thật.
+                    changed.add(Document.builder().id(id).text(text(book))
+                            .metadata(Map.of("bookId", book.id(), "title", book.title(),
+                                    "contentHash", hash(book), "modelSignature", properties.signature())).build());
                 }
-                entries = Map.copyOf(next);
             }
-
-            status = "READY";
-            if (changed)
-                save();
+            var removed = existing.keySet().stream().filter(id -> !activeIds.contains(id)).toList();
+            if (!removed.isEmpty()) {
+                store.delete(removed);
+            }
+            for (int start = 0; start < changed.size(); start += 16) {
+                // Spring AI tạo vector qua EmbeddingModel rồi upsert theo ID vào MariaDB.
+                // Lô đã ghi thành công được giữ lại nếu lô sau lỗi; lần quét sau chỉ làm phần thiếu.
+                store.add(changed.subList(start, Math.min(start + 16, changed.size())));
+            }
         } catch (RuntimeException e) {
-            status = "UNAVAILABLE";
-            if (!entries.isEmpty())
-                save();
-            log.warn("Search index refresh deferred ({})", e.getClass().getSimpleName());
+            log.warn("Vector index refresh deferred ({})", e.getClass().getSimpleName());
         }
+    }
+
+    private Map<String, Entry> entries() {
+        // Chỉ đọc ID/hash/signature, không tải mảng embedding vào RAM.
+        var rows = jdbc.query("""
+                SELECT id, JSON_VALUE(metadata, '$.contentHash'), JSON_VALUE(metadata, '$.modelSignature')
+                FROM book_search_vectors LIMIT ?
+                """, (rs, row) -> new Entry(rs.getString(1), rs.getString(2), rs.getString(3)),
+                properties.maxBooks() + 1);
+        var result = new HashMap<String, Entry>();
+        rows.forEach(entry -> result.put(entry.id(), entry));
+        return result;
+    }
+
+    public static String documentId(int bookId) {
+        return UUID.nameUUIDFromBytes(("bookstore:book:" + bookId).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     public static String text(BookResponse book) {
@@ -108,67 +118,23 @@ public class BookSearchIndex {
                 + "\nNhà xuất bản: " + Objects.toString(book.publisher(), "")
                 + "\nThể loại: " + book.category()
                 + "\nNội dung: " + description;
-        // One short document per book; avoids sending whole books or long HTML.
         int end = value.offsetByCodePoints(0, Math.min(value.codePointCount(0, value.length()), 1500));
         return value.substring(0, end);
     }
 
-    private String hash(BookResponse book) {
+    String hash(BookResponse book) {
         try {
-            byte[] bytes = (properties.signature() + "\n" + text(book)).getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            String input = properties.signature() + "\n" + book.title() + "\n" + text(book);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(input.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable");
+            throw new IllegalStateException("SHA-256 is unavailable", e);
         }
     }
 
-    private void load() {
-        Path file = properties.indexFile().toAbsolutePath().normalize();
-        if (!Files.isRegularFile(file))
-            return;
-        try {
-            if (Files.size(file) > 64L * 1024 * 1024)
-                return;
-            var stored = json.readValue(file.toFile(), StoredIndex.class);
-            if (!properties.signature().equals(stored.signature()) || stored.entries() == null
-                    || stored.entries().size() > properties.maxBooks())
-                return;
-            if (stored.entries().values().stream().allMatch(entry -> entry != null && entry.hash() != null
-                    && GeminiEmbeddingModel.valid(entry.vector(), properties.dimensions())))
-                entries = Map.copyOf(stored.entries());
-        } catch (IOException | RuntimeException e) {
-            log.warn("Search index cache ignored ({})", e.getClass().getSimpleName());
-        }
+    private record Entry(String id, String hash, String signature) {
     }
 
-    private void save() {
-        Path temporary = null;
-        try {
-            Path file = properties.indexFile().toAbsolutePath().normalize();
-            Files.createDirectories(file.getParent());
-            temporary = Files.createTempFile(file.getParent(), "books-", ".tmp");
-            json.writeValue(temporary.toFile(), new StoredIndex(properties.signature(), entries));
-            try {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException e) {
-            log.warn("Search index kept in memory; cache write failed ({})", e.getClass().getSimpleName());
-        } finally {
-            if (temporary != null) {
-                try {
-                    Files.deleteIfExists(temporary);
-                } catch (IOException ignored) {
-                    // A leftover temporary cache does not affect catalog availability.
-                }
-            }
-        }
-    }
-
-    public record Entry(String hash, float[] vector) {
-    }
-
-    public record StoredIndex(String signature, Map<Integer, Entry> entries) {
+    public record State(String status, int count) {
     }
 }

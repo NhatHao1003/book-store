@@ -29,15 +29,15 @@ app:
   search:
     semantic:
       enabled: ${SEMANTIC_SEARCH_ENABLED:false}
-      model: gemini-embedding-001
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      model: embeddinggemma
+      model-revision: ${OLLAMA_MODEL_REVISION:85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1}
       dimensions: 768
-      index-file: ./.search-index/books.json
-      min-similarity: 0.55
+      min-similarity: 0.35
       max-books: 5000
       refresh-ms: 60000
-      query-cache-seconds: 300
-      requests-per-minute: 60
-      cooldown-seconds: 60
+      timeout-seconds: 15
+      cooldown-seconds: 10
   jwt-secret: ${JWT_SECRET:}
   allowed-origins: ${FRONTEND_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   shipping:

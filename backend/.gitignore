@@ -5,3 +5,4 @@ application-local.properties
 *.log
 .format-work/
 .search-index/
+.backups/

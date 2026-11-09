@@ -11,7 +11,7 @@ public final class HybridSearchRanker {
     }
 
     public static List<BookResponse> rank(String query, List<BookResponse> books,
-                                          Map<Integer, float[]> vectors, float[] queryVector, double threshold) {
+                                          Map<Integer, Double> similarities) {
         String term = normalize(query);
         var keywords = books.stream()
                 .filter(book -> normalize(book.title()).contains(term)
@@ -19,15 +19,7 @@ public final class HybridSearchRanker {
                 .sorted(Comparator.comparing((BookResponse book) -> !normalize(book.title()).equals(term))
                         .thenComparing(BookResponse::id))
                 .toList();
-        var similarities = new HashMap<Integer, Double>();
-        for (var book : books) {
-            float[] vector = vectors.get(book.id());
-            if (vector != null) {
-                double similarity = cosine(queryVector, vector);
-                if (similarity >= threshold)
-                    similarities.put(book.id(), similarity);
-            }
-        }
+        // Cosine đã được MariaDB tính; Java chỉ gộp hai bảng thứ hạng bằng RRF.
         var semantic = books.stream().filter(book -> similarities.containsKey(book.id()))
                 .sorted(Comparator.comparingDouble((BookResponse book) -> similarities.get(book.id())).reversed()
                         .thenComparing(BookResponse::id))
@@ -44,22 +36,9 @@ public final class HybridSearchRanker {
     }
 
     private static void addRanks(Map<Integer, Double> scores, List<BookResponse> books) {
-        for (int i = 0; i < books.size(); i++)
+        for (int i = 0; i < books.size(); i++) {
             scores.merge(books.get(i).id(), 1.0 / (60 + i + 1), Double::sum);
-    }
-
-    public static double cosine(float[] first, float[] second) {
-        if (first == null || second == null || first.length != second.length)
-            throw new IllegalArgumentException("Embedding dimensions do not match");
-        double dot = 0;
-        double firstNorm = 0;
-        double secondNorm = 0;
-        for (int i = 0; i < first.length; i++) {
-            dot += (double) first[i] * second[i];
-            firstNorm += (double) first[i] * first[i];
-            secondNorm += (double) second[i] * second[i];
         }
-        return firstNorm == 0 || secondNorm == 0 ? 0 : dot / Math.sqrt(firstNorm * secondNorm);
     }
 
     public static String normalize(String value) {

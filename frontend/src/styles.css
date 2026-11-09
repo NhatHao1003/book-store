@@ -364,7 +364,8 @@ header {
   border: 1px solid #9edcc9;
   border-radius: 10px;
   background: #fafcfb;
-  overflow: hidden;
+  /* Không tạo vùng cuộn ẩn khiến form bị cuộn khi input nhận focus. */
+  overflow: clip;
   padding-left: 17px;
   color: #52675e;
 }
@@ -385,6 +386,21 @@ header {
   border: 0;
   padding: 15px 22px;
   font-weight: 700;
+}
+.site-header .search .search-clear {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.site-header .search .search-clear:hover {
+  background: var(--mint);
+  color: var(--forest);
 }
 .header-cart {
   display: flex;

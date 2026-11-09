@@ -2,6 +2,9 @@ package com.bookstore.search;
 
 import com.bookstore.dto.ApiDtos.BookResponse;
 import com.bookstore.dto.ApiDtos.SearchMetadata;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -9,13 +12,13 @@ import java.util.*;
 @Service
 public class SemanticBookSearch {
     private final BookSearchIndex index;
-    private final EmbeddingGateway gateway;
+    private final VectorStore store;
     private final SemanticSearchProperties properties;
-    private final Map<String, CachedQuery> queries = new LinkedHashMap<>(256, 0.75f, true);
 
-    public SemanticBookSearch(BookSearchIndex index, EmbeddingGateway gateway, SemanticSearchProperties properties) {
+    public SemanticBookSearch(BookSearchIndex index, ObjectProvider<VectorStore> stores,
+                              SemanticSearchProperties properties) {
         this.index = index;
-        this.gateway = gateway;
+        this.store = stores.getIfAvailable();
         this.properties = properties;
     }
 
@@ -24,26 +27,47 @@ public class SemanticBookSearch {
     }
 
     public boolean configured() {
-        return "READY".equals(gateway.configurationStatus());
+        return properties.enabled() && store != null;
     }
 
     public Result search(String query, List<BookResponse> books) {
-        if (!configured())
-            return fallback(gateway.configurationStatus());
-        if (books.size() > properties.maxBooks())
+        if (!configured()) {
+            return fallback("DISABLED");
+        }
+        if (books.size() > properties.maxBooks()) {
             return fallback("INDEX_LIMIT");
-        if (books.isEmpty())
-            return new Result(List.of(), new SearchMetadata("hybrid", "READY", "Tìm theo ý nghĩa và từ khóa."));
-        var vectors = index.vectorsFor(books);
-        if (vectors.isEmpty())
-            return fallback("READY".equals(index.status()) ? "INDEXING" : index.status());
+        }
+        if (books.isEmpty()) {
+            // Bộ lọc đã loại hết sách: không gọi Ollama và không báo đã tìm bằng vector.
+            return fallback("NO_CANDIDATES");
+        }
         try {
-            var vector = queryVector(query);
-            var result = HybridSearchRanker.rank(query, books, vectors.get(), vector, properties.minSimilarity());
-            return new Result(result, new SearchMetadata("hybrid", "READY", "Tìm theo ý nghĩa và từ khóa."));
+            var state = index.check(books);
+            if (!"READY".equals(state.status())) {
+                return fallback(state.status());
+            }
+            // Spring AI embedding câu tìm qua Ollama, MariaDB tính độ gần vector.
+            // K bao phủ chỉ mục nhỏ hiện tại để lọc/phân trang không hụt vì topK quá thấp.
+            var documents = store.similaritySearch(SearchRequest.builder().query(query)
+                    .topK(Math.max(1, state.count())).similarityThreshold(properties.minSimilarity()).build());
+            var candidates = new HashMap<String, Integer>();
+            books.forEach(book -> candidates.put(BookSearchIndex.documentId(book.id()), book.id()));
+            var scores = new HashMap<Integer, Double>();
+            for (var document : documents) {
+                Integer id = candidates.get(document.getId());
+                if (id != null && document.getScore() != null && Double.isFinite(document.getScore())) {
+                    scores.put(id, document.getScore());
+                }
+            }
+            return ready(HybridSearchRanker.rank(query, books, scores));
         } catch (RuntimeException e) {
+            // Bảng chưa tạo, Ollama dừng hoặc truy vấn lỗi: catalog vẫn tìm được bằng SQL.
             return fallback("UNAVAILABLE");
         }
+    }
+
+    private Result ready(List<BookResponse> books) {
+        return new Result(books, new SearchMetadata("hybrid", "READY", "Tìm theo ý nghĩa và từ khóa."));
     }
 
     public Result fallback(String status) {
@@ -55,31 +79,9 @@ public class SemanticBookSearch {
         return new Result(List.of(), new SearchMetadata("keyword", status, message));
     }
 
-    private float[] queryVector(String text) {
-        String key = text.strip().replaceAll("\\s+", " ");
-        long now = System.currentTimeMillis();
-        synchronized (queries) {
-            var cached = queries.get(key);
-            if (cached != null && cached.expiresAt() > now)
-                return cached.vector();
-        }
-        float[] vector = gateway.embed(List.of(key), "RETRIEVAL_QUERY").get(0);
-        if (!GeminiEmbeddingModel.valid(vector, properties.dimensions()))
-            throw new IllegalStateException("Invalid query embedding");
-        synchronized (queries) {
-            queries.put(key, new CachedQuery(vector, now + properties.queryCacheSeconds() * 1000L));
-            while (queries.size() > 256)
-                queries.remove(queries.keySet().iterator().next());
-        }
-        return vector;
-    }
-
     public record Result(List<BookResponse> books, SearchMetadata metadata) {
         public boolean hybrid() {
             return "hybrid".equals(metadata.mode());
         }
-    }
-
-    private record CachedQuery(float[] vector, long expiresAt) {
     }
 }

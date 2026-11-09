@@ -18,7 +18,7 @@ public class BookController {
 
     @GetMapping
     @Operation(summary = "Tìm và duyệt sách",
-            description = "Tìm kết hợp ngữ nghĩa và từ khóa khi Gemini sẵn sàng; tự dùng từ khóa khi AI tắt hoặc lỗi. "
+            description = "Tìm kết hợp ngữ nghĩa và từ khóa qua Ollama/MariaDB Vector; tự dùng từ khóa khi AI tắt hoặc lỗi. "
                     + "q tối đa 500 ký tự; sort hỗ trợ relevance, featured, newest, price_asc, price_desc, title_asc. "
                     + "Response search cho biết cách tìm thực tế; ACTIVE/giá/kho và phân trang do backend xử lý.")
     public BookSearchResponse list(@RequestParam(defaultValue = "") String q,

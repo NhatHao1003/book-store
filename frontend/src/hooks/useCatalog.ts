@@ -26,7 +26,7 @@ export function useBooks(params: {
     queryKey: ['books', params],
     queryFn: async () => {
       const { data } = await axiosClient.get<BookSearchPage>('/books', {
-        params: { ...params, size: 12 },
+        params: { ...params, size: 15 },
       });
       return { ...data, items: data.items.map(asBook) };
     },
