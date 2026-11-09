@@ -1,12 +1,18 @@
 /*
 ================================================================================
-  ECOBOOK STORE - MARIADB DATABASE SEED SCRIPT
+  ECOBOOK STORE - MARIADB 11.8.9 DATABASE SEED SCRIPT
   Exported for: HeidiSQL / MariaDB
-  Generated at: 2026-11-08T06:58:14.511Z
+  Catalog generated at: 2026-11-08T06:58:14.511Z
+  Schema updated: 2026-11-09 (Spring AI / MariaDB Vector)
   Charset: utf8mb4 / Collation: utf8mb4_unicode_ci
   Total Real Books Crawled: 84
 ================================================================================
 */
+
+-- CANH BAO: Script khoi tao/reset ecobook_db, XOA du lieu cu trong cac bang ben duoi.
+-- Chi chay tren database moi/du lieu mau co the xoa. Sao luu truoc khi chay lai.
+-- Da gom bang VECTOR(768); khong can chay them V1 cho moi truong vua khoi tao.
+-- Vector de trong, job Spring AI tao tu catalog khi bat semantic va Ollama san sang.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET NAMES utf8mb4 */;
@@ -20,6 +26,7 @@ USE `ecobook_db`;
 
 -- WARNING: Full reset script; running this deletes existing catalog/accounts/orders. Export any data you need first.
 -- 2. XÓA BẢNG CŨ THEO THỨ TỰ PHỤ THUỘC (NẾU ĐÃ TỒN TẠI)
+DROP TABLE IF EXISTS `book_search_vectors`;
 DROP TABLE IF EXISTS `reviews`;
 DROP TABLE IF EXISTS `news`;
 DROP TABLE IF EXISTS `order_status_history`;
@@ -99,6 +106,16 @@ CREATE TABLE `books` (
   CONSTRAINT `fk_books_authors` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_books_publishers` FOREIGN KEY (`publisher_id`) REFERENCES `publishers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Kho sách chi tiết';
+
+-- Bảng chỉ mục tìm kiếm: cùng schema với V1__book_search_vectors.sql.
+-- Không seed vector giả hoặc vector tạo bởi model khác.
+CREATE TABLE `book_search_vectors` (
+  `id` UUID NOT NULL PRIMARY KEY,
+  `content` TEXT,
+  `metadata` JSON,
+  `embedding` VECTOR(768) NOT NULL,
+  VECTOR INDEX book_search_vectors_embedding_idx (embedding) DISTANCE=cosine
+) ENGINE=InnoDB;
 
 -- Bảng Flash Sale Giờ Vàng
 CREATE TABLE `flash_sales` (

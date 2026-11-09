@@ -4,7 +4,7 @@ Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API d�
 
 ## Khởi động
 
-1. Dùng database MariaDB `ecobook_db` đã được khởi tạo. Chỉ dùng [database.sql](database.sql) khi chuẩn bị database mới: **đây là script reset, xóa dữ liệu cũ**, gồm các đơn/tài khoản nếu đã tồn tại. Không chạy lại script khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này.
+1. Dùng database MariaDB 11.8.9 `ecobook_db` đã được khởi tạo. [database.sql](database.sql) hiện gồm schema nghiệp vụ, 84 sách mẫu và bảng `book_search_vectors` rỗng. Chỉ dùng khi chuẩn bị database mới có thể xóa dữ liệu: **đây là script reset**, gồm đơn/tài khoản và vector nếu đã tồn tại. Không chạy lại khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này. Hướng dẫn từ khi clone nằm ở [README gốc](../README.md).
 2. Copy `application-local.properties.example` thành `application-local.properties` nếu chưa có, điền thông tin DB và JWT secret ngẫu nhiên ít nhất 32 byte. File local bị gitignore; không commit file thật hoặc ghi đè cấu hình đang dùng.
 3. Chạy từ thư mục `backend`: `mvn spring-boot:run`, hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1` (tìm Maven trong PATH/IntelliJ).
 4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` sang `localhost:8080`. Dùng nhất quán một hostname frontend để giữ cookie phiên.
@@ -46,7 +46,7 @@ Mã seed `ECO10`: giảm 10%, tối đa 30.000₫ từ 150.000₫; `SACH20K`: gi
 
 ### Chạy theo ba việc chính
 
-**1. MariaDB 11.8.9:** giữ database nghiệp vụ đang có. Để thêm bảng vector, chọn đúng database trong HeidiSQL và chạy nội dung [V1__book_search_vectors.sql](src/main/resources/db/migration/V1__book_search_vectors.sql). Đây là migration bổ sung, chỉ tạo bảng/index tìm kiếm. Không chạy lại `database.sql` để bật AI. Backend không tự chạy migration và không dùng Flyway trong bản này.
+**1. MariaDB 11.8.9:** nếu vừa import `database.sql` bản hiện tại thì bảng vector đã có, bỏ qua bước V1. Với database nghiệp vụ có sẵn nhưng thiếu bảng vector, chọn đúng database trong HeidiSQL và chạy [V1__book_search_vectors.sql](src/main/resources/db/migration/V1__book_search_vectors.sql). Đây là migration bổ sung, chỉ tạo bảng/index tìm kiếm. Không chạy lại `database.sql` để bật AI. Backend không tự chạy migration và không dùng Flyway trong bản này.
 
 **2. Ollama:** mở ứng dụng Ollama và tải model một lần:
 
@@ -180,7 +180,7 @@ powershell -ExecutionPolicy Bypass -File scripts/MeasureSemanticSearch.ps1
 
 Có thể truyền `-BaseUrl` và `-KeywordBaseUrl` để so hai backend bật/tắt AI. Script chỉ GET API, không đổi dữ liệu. Kết quả CSV mặc định ở `target/semantic-evaluation.csv`. Các bookId kỳ vọng dựa catalog seed 84 sách; phải sửa nhãn nếu catalog thay đổi. Hit@5 chỉ là tỷ lệ câu có ít nhất một sách kỳ vọng trong top 5, không phải độ chính xác chung. Nhãn hiện tại chưa liệt kê mọi sách có thể liên quan nên chưa dùng làm Precision/Recall đầy đủ. Mô tả seed còn chung chung; nhóm cần duyệt nhãn và bổ sung mô tả có nội dung thật khi đánh giá chính thức.
 
-Kết quả đo của lần triển khai xem [báo cáo kiểm chứng](../docs/SPRING_AI_VERIFICATION.md).
+Cơ chế và cách tự kiểm tra được giải thích tại [VectorDatabase.md](../VectorDatabase.md). Các báo cáo đo nội bộ không được coi là bảo đảm mọi truy vấn đều tìm đúng sách.
 
 ### Sự cố và rollback
 
