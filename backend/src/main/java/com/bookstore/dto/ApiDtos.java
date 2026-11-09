@@ -1,0 +1,86 @@
+package com.bookstore.dto;
+
+import jakarta.validation.constraints.*;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+public final class ApiDtos {
+    private ApiDtos() {
+    }
+
+    public record PageResponse<T>(List<T> items, int page, int size, long totalItems, int totalPages) {
+    }
+
+    public record SearchMetadata(String mode, String status, String message) {
+    }
+
+    public record BookSearchResponse(List<BookResponse> items, int page, int size, long totalItems,
+                                     int totalPages, SearchMetadata search) {
+    }
+
+    public record CategoryResponse(Integer id, String name, String slug) {
+    }
+
+    public record BookResponse(Integer id, String title, String author, String publisher, String category,
+                               Integer categoryId, BigDecimal price, BigDecimal originalPrice, int stock,
+                               String coverUrl,
+                               BigDecimal rating, String description, boolean bestseller, boolean newRelease) {
+    }
+
+    public record RegisterRequest(@NotBlank @Size(max = 150) String fullName,
+                                  @NotBlank @Email @Size(max = 255) String email,
+                                  @NotBlank @Pattern(regexp = "0\\d{9}") String phone,
+                                  @NotBlank @Size(min = 6, max = 72) String password,
+                                  @NotBlank String confirmPassword) {
+    }
+
+    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {
+    }
+
+    public record AccountResponse(Long id, String fullName, String email, String phone, String address, String role) {
+    }
+
+    public record AuthResponse(String token, AccountResponse user) {
+    }
+
+    public record CartItemRequest(@NotNull @Positive Integer bookId, @Min(1) @Max(999) int quantity) {
+    }
+
+    public record QuantityRequest(@Min(1) @Max(999) int quantity) {
+    }
+
+    public record CartItemResponse(BookResponse book, int quantity, BigDecimal lineTotal, boolean available) {
+    }
+
+    public record CartResponse(List<CartItemResponse> items, int count, BigDecimal subtotal, BigDecimal shippingFee,
+                               BigDecimal discountAmount, BigDecimal total, String promotionCode,
+                               BigDecimal freeShippingThreshold) {
+    }
+
+    public record PromotionRequest(@NotBlank @Size(max = 50) String code) {
+    }
+
+    public record PromotionResponse(boolean valid, BigDecimal discountAmount, String message, CartResponse cart) {
+    }
+
+    public record CheckoutRequest(@NotBlank @Size(min = 2, max = 150) String receiverName,
+                                  @NotBlank @Pattern(regexp = "0\\d{9}") String receiverPhone,
+                                  @NotBlank @Email @Size(max = 255) String email,
+                                  @NotBlank @Size(min = 10, max = 1000) String shippingAddress,
+                                  @Size(max = 500) String note,
+                                  @NotBlank @Pattern(regexp = "COD") String paymentMethod,
+                                  @Size(max = 50) String promotionCode) {
+    }
+
+    public record OrderItemResponse(Integer bookId, String bookTitle, BigDecimal unitPrice, int quantity,
+                                    BigDecimal lineTotal) {
+    }
+
+    public record OrderResponse(Long id, String code, String receiverName, int count, BigDecimal subtotal,
+                                BigDecimal discountAmount, BigDecimal shippingFee, BigDecimal total, String status,
+                                String paymentStatus,
+                                String paymentMethod, Instant createdAt, List<OrderItemResponse> items) {
+    }
+}

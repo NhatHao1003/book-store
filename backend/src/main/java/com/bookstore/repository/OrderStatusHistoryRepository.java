@@ -1,0 +1,7 @@
+package com.bookstore.repository;
+
+import com.bookstore.entity.OrderStatusHistory;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface OrderStatusHistoryRepository extends JpaRepository<OrderStatusHistory, Long> {
+}

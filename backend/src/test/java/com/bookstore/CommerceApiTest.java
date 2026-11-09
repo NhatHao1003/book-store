@@ -1,0 +1,193 @@
+package com.bookstore;
+
+import com.bookstore.entity.*;
+import com.bookstore.repository.*;
+import com.bookstore.dto.ApiDtos.*;
+import com.bookstore.service.OrderService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.context.*;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpSession;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.concurrent.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+        "spring.config.import=", "spring.datasource.url=${TEST_DB_URL:jdbc:h2:mem:ecobook_test;MODE=MySQL;DB_CLOSE_DELAY=-1}",
+        "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.h2.Driver}",
+        "spring.datasource.username=${TEST_DB_USER:sa}", "spring.datasource.password=${TEST_DB_PASSWORD:}",
+        "spring.jpa.hibernate.ddl-auto=create-drop", "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
+        "ADMIN_EMAIL=", "ADMIN_PASSWORD="})
+@AutoConfigureMockMvc
+@ContextConfiguration(initializers = CommerceApiTest.TestDatabaseGuard.class)
+public class CommerceApiTest {
+    public static class TestDatabaseGuard implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+        public void initialize(ConfigurableApplicationContext context) {
+            var url = context.getEnvironment().getProperty("spring.datasource.url", "");
+            if (!url.startsWith("jdbc:h2:mem:") && !url.matches("jdbc:mariadb://[^/]+/ecobook_test(?:\\?.*)?"))
+                throw new IllegalStateException("Tests may only use in-memory H2 or dedicated ecobook_test MariaDB");
+        }
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    ObjectMapper json;
+
+    @Autowired
+    BookRepository books;
+
+    @Autowired
+    CategoryRepository categories;
+
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    OrderRepository orders;
+
+    @Autowired
+    OrderService orderService;
+
+    Integer bookId;
+
+    @BeforeEach
+    void seed() {
+        var category = new Category();
+        category.name = "Test " + UUID.randomUUID();
+        category.slug = UUID.randomUUID().toString();
+        categories.save(category);
+        var book = new Book();
+        book.title = "Test Book";
+        book.category = category;
+        book.price = new BigDecimal("150000");
+        book.originalPrice = new BigDecimal("200000");
+        book.stock = 1;
+        book.status = "ACTIVE";
+        book.coverUrl = "";
+        book.rating = new BigDecimal("5");
+        books.save(book);
+        bookId = book.id;
+    }
+
+    String register(String email, MockHttpSession session) throws Exception {
+        var response = mvc.perform(
+                        post("/api/auth/register").session(session).header("X-Requested-With", "XMLHttpRequest")
+                                .contentType("application/json").content(json.writeValueAsString(
+                                        new RegisterRequest("Test User", email, "0912345678", "TestPass123", "TestPass123"))))
+                .andExpect(status().isCreated()).andReturn();
+        return json.readTree(response.getResponse().getContentAsString()).get("token").asText();
+    }
+
+    @Test
+    void cartSurvivesLoginAndOrderIsAtomicAndIdempotent() throws Exception {
+        var s = new MockHttpSession();
+        mvc.perform(post("/api/cart/items").session(s).header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json").content("{\"bookId\":" + bookId + ",\"quantity\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(1));
+        String token = register(UUID.randomUUID() + "@example.test", s);
+        mvc.perform(get("/api/cart").session(s)).andExpect(jsonPath("$.count").value(1));
+        String key = UUID.randomUUID().toString();
+        String body = json.writeValueAsString(
+                new CheckoutRequest("Test User", "0912345678", "test@example.test", "123 Test Street, Test City", "",
+                        "COD", null));
+        long before = orders.count();
+        for (int i = 0; i < 2; i++)
+            mvc.perform(post("/api/orders").session(s).header("Authorization", "Bearer " + token)
+                            .header("Idempotency-Key", key).header("X-Requested-With", "XMLHttpRequest")
+                            .contentType("application/json").content(body)).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.total").value(180000)).andExpect(jsonPath("$.status").value("PENDING"));
+        assertEquals(before + 1, orders.count());
+        assertEquals(0, books.findById(bookId).orElseThrow().stock);
+        mvc.perform(get("/api/cart").session(s)).andExpect(jsonPath("$.count").value(0));
+        var owner = accounts.findAll().stream().filter(a -> a.email.endsWith("@example.test")).findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void stockFailureKeepsCartAndRollback() throws Exception {
+        var s = new MockHttpSession();
+        String token = register(UUID.randomUUID() + "@example.test", s);
+        s.setAttribute("cart", Map.of(bookId, 2));
+        long before = orders.count();
+        mvc.perform(post("/api/orders").session(s).header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", UUID.randomUUID().toString()).header("X-Requested-With", "XMLHttpRequest")
+                .contentType("application/json").content(json.writeValueAsString(
+                        new CheckoutRequest("Test User", "0912345678", "test@example.test",
+                                "123 Test Street, Test City", "", "COD", null)))).andExpect(status().isConflict());
+        assertEquals(before, orders.count());
+        assertEquals(1, books.findById(bookId).orElseThrow().stock);
+        assertNotNull(s.getAttribute("cart"));
+    }
+
+    @Test
+    void rolesBlockedStatusAndLogoutAreEnforced() throws Exception {
+        mvc.perform(post("/api/orders").header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+        var s = new MockHttpSession();
+        String email = UUID.randomUUID() + "@example.test";
+        String token = register(email, s);
+        mvc.perform(get("/api/admin/books").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        var account = accounts.findByEmail(email).orElseThrow();
+        account.role = "ADMIN";
+        accounts.save(account);
+        mvc.perform(post("/api/orders").header("X-Requested-With", "XMLHttpRequest")
+                .header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        account.status = "BLOCKED";
+        accounts.save(account);
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        account.status = "ACTIVE";
+        account.role = "CUSTOMER";
+        accounts.save(account);
+        mvc.perform(post("/api/auth/logout").session(s).header("X-Requested-With", "XMLHttpRequest")
+                .header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void concurrentBuyersCannotOversell() throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            String email = UUID.randomUUID() + "@example.test";
+            register(email, new MockHttpSession());
+            ids.add(accounts.findByEmail(email).orElseThrow().id);
+        }
+        var barrier = new CyclicBarrier(2);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Callable<Boolean>> tasks = ids.stream().<Callable<Boolean>>map(id -> () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                try {
+                    orderService.place(id, UUID.randomUUID().toString(), Map.of(bookId, 1),
+                            new CheckoutRequest("Test User", "0912345678", "test@example.test",
+                                    "123 Test Street, Test City", "", "COD", null));
+                    return true;
+                } catch (com.bookstore.exception.BusinessException e) {
+                    assertEquals("INSUFFICIENT_STOCK", e.code);
+                    return false;
+                }
+            }).toList();
+            int success = 0;
+            for (var f : executor.invokeAll(tasks))
+                if (f.get())
+                    success++;
+            assertEquals(1, success);
+            assertEquals(0, books.findById(bookId).orElseThrow().stock);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+}

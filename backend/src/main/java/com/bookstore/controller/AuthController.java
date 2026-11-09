@@ -1,0 +1,54 @@
+package com.bookstore.controller;
+
+import com.bookstore.service.AuthService;
+import com.bookstore.dto.ApiDtos.*;
+import com.bookstore.exception.BusinessException;
+import jakarta.servlet.http.*;
+import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.http.HttpStatus;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+    private final AuthService auth;
+
+    public AuthController(AuthService a) {
+        auth = a;
+    }
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AuthResponse register(Authentication current, @Valid @RequestBody RegisterRequest r,
+                                 HttpServletRequest request) {
+        if (current != null)
+            throw new BusinessException(409, "ALREADY_AUTHENTICATED", "Bạn đã đăng nhập.");
+        var result = auth.register(r);
+        if (request.getSession(false) != null)
+            request.changeSessionId();
+        return result;
+    }
+
+    @PostMapping("/login")
+    public AuthResponse login(@Valid @RequestBody LoginRequest r, HttpServletRequest request) {
+        var result = auth.login(r);
+        if (request.getSession(false) != null)
+            request.changeSessionId();
+        return result;
+    }
+
+    @GetMapping("/me")
+    public AccountResponse me(Authentication a) {
+        return auth.me((Long) a.getPrincipal());
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(Authentication a, HttpServletRequest r) {
+        auth.logout((Long) a.getPrincipal());
+        var s = r.getSession(false);
+        if (s != null)
+            s.invalidate();
+    }
+}

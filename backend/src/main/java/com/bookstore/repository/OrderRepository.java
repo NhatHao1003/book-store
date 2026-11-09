@@ -1,0 +1,14 @@
+package com.bookstore.repository;
+
+import com.bookstore.entity.Order;
+import org.springframework.data.jpa.repository.*;
+
+import java.util.Optional;
+
+public interface OrderRepository extends JpaRepository<Order, Long> {
+    @EntityGraph(attributePaths = "items")
+    Optional<Order> findByAccountIdAndRequestKey(Long accountId, String requestKey);
+
+    @EntityGraph(attributePaths = "items")
+    Optional<Order> findByIdAndAccountId(Long id, Long accountId);
+}

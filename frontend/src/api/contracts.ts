@@ -1,0 +1,102 @@
+import type { Book } from '../types/book';
+
+export interface BookResponse {
+  id: number;
+  title: string;
+  author: string | null;
+  publisher: string | null;
+  category: string;
+  categoryId: number;
+  price: number;
+  originalPrice: number;
+  stock: number;
+  coverUrl: string;
+  rating: number;
+  description: string;
+  bestseller: boolean;
+  newRelease: boolean;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface BookSearchPage extends Page<BookResponse> {
+  search?: {
+    mode: 'keyword' | 'hybrid';
+    status: string;
+    message: string;
+  };
+}
+
+export interface Cart {
+  items: {
+    book: BookResponse;
+    quantity: number;
+    lineTotal: number;
+    available: boolean;
+  }[];
+  count: number;
+  subtotal: number;
+  shippingFee: number;
+  discountAmount: number;
+  total: number;
+  promotionCode: string | null;
+  freeShippingThreshold: number;
+}
+
+export interface OrderReceipt {
+  id: number;
+  code: string;
+  receiverName: string;
+  count: number;
+  subtotal: number;
+  discountAmount: number;
+  shippingFee: number;
+  total: number;
+  status: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  createdAt: string;
+  items: {
+    bookId: number;
+    bookTitle: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }[];
+}
+
+export const asBook = (book: BookResponse): Book => {
+  const colors = [
+    '#78380f',
+    '#202b59',
+    '#064e3b',
+    '#162337',
+    '#94460f',
+    '#294a62',
+  ];
+  return {
+    ...book,
+    author: book.author ?? 'Đang cập nhật',
+    subtitle: book.publisher ?? '',
+    color: colors[(book.categoryId - 1) % colors.length],
+    accent: '#ffdc89',
+    rating: String(book.rating),
+    tag: book.newRelease
+      ? 'Sách mới'
+      : book.bestseller
+        ? 'Bestseller'
+        : 'Tuyển chọn',
+  };
+};

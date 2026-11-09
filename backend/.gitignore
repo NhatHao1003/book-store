@@ -1,0 +1,7 @@
+target/
+application-local.properties
+.env
+.m2/
+*.log
+.format-work/
+.search-index/

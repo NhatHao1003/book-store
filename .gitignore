@@ -1,0 +1,18 @@
+# Chỉ phát hành mã ứng dụng và README chung ở thư mục gốc.
+/*
+!/.gitignore
+!/README.md
+!/backend/
+!/frontend/
+
+# Cấu hình riêng, cache, output build và công cụ IDE.
+**/.idea/
+**/.vscode/
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
