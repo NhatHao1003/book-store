@@ -31,13 +31,7 @@ export interface Page<T> {
   totalPages: number;
 }
 
-export interface BookSearchPage extends Page<BookResponse> {
-  search?: {
-    mode: 'keyword' | 'hybrid';
-    status: string;
-    message: string;
-  };
-}
+export type { CatalogResponse as BookSearchPage } from '../features/search/searchTypes';
 
 export interface Cart {
   items: {

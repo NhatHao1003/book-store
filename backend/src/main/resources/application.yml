@@ -2,7 +2,7 @@ spring:
   application:
     name: ecobook
   config:
-    import: optional:file:./application-local.properties
+    import: optional:file:./application.properties
   datasource:
     url: ${DB_URL:jdbc:mariadb://localhost:3306/ecobook_db}
     username: ${DB_USERNAME:root}
@@ -29,15 +29,11 @@ app:
   search:
     semantic:
       enabled: ${SEMANTIC_SEARCH_ENABLED:false}
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
-      model: embeddinggemma
-      model-revision: ${OLLAMA_MODEL_REVISION:85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1}
-      dimensions: 768
-      min-similarity: 0.35
-      max-books: 5000
+      api-key: ${GEMINI_API_KEY:}
+      # Đã đo trên catalog hiện tại; ưu tiên tránh sách ngoài nhu cầu.
+      min-similarity: ${SEMANTIC_MIN_SIMILARITY:0.675}
       refresh-ms: 60000
       timeout-seconds: 15
-      cooldown-seconds: 10
   jwt-secret: ${JWT_SECRET:}
   allowed-origins: ${FRONTEND_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   shipping:

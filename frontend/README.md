@@ -58,10 +58,18 @@ npm.cmd run build
 
 `package-lock.json` lưu phiên bản dependency để cài đặt nhất quán. Build có thể cảnh báo annotation từ Zod và kích thước chunk; kết quả build không thay thế kiểm tra luồng backend hoặc kiểm tra trực quan trình duyệt.
 
-## Cập nhật tìm kiếm và phân trang
+## Tìm kiếm hai chế độ
 
-Catalog yêu cầu 15 sách/trang để đủ 5 cột × 3 hàng trên màn hình rộng; trang cuối hiển thị số sách còn lại. Màn hình nhỏ giữ breakpoint 4/3/2 cột hiện có. Tổng trang và tổng sách lấy từ backend, không cắt bỏ item ở trình duyệt.
+Theo plan gốc, chỉ triển khai search. Header có Switch “Tìm theo nhu cầu” ngay dưới ô nhập: tắt là keyword, bật là semantic. Chuyển Switch giữ nội dung, không submit; bấm Tìm/Enter mới gửi. Placeholder thay đổi theo chế độ. Keyword phân trang SQL, 15 sách/trang, sort và lọc; semantic top 20 theo độ phù hợp, không sort/paginator. Bộ lọc thể loại/giá/kho dùng chung.
 
-Nút X trong thanh tìm xóa bản nháp; nếu đang ở catalog có q thì xóa q/page, giữ thể loại và sort giá, bỏ sort relevance để về featured. Sau khi xóa, input nhận lại focus mà không yêu cầu cuộn; ở trang khác không tự rời trang. Input đồng bộ khi q URL đổi. Chỉ submit mới yêu cầu cuộn tới catalog, gõ/focus không điều hướng.
+Code API/types/query của search nằm frontend/src/features/search. useCatalog giữ useCategories/useBookDetail và re-export useSearch dưới tên useBooks cho màn hình đang dùng. Axios/mapper BookCard dùng chung; không thêm state Redux cho search.
 
-Form dùng overflow: clip thay hidden để cắt nội dung mà không tạo scroll container ẩn; xem [MDN overflow](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow). Cần kiểm tra trực quan trên browser tại vị trí đầu trang và khi header đang sticky; test JSDOM không mô phỏng layout/cuộn do browser focus.
+URL lưu mode/q/filter; query key của semantic bỏ page/size/sort, keyword giữ chúng. Semantic lỗi có nút chuyển keyword theo lựa chọn người dùng, giữ q/filter. Key Google chỉ backend, không có biến VITE key. Backend setup xem backend/README.md và V2 migration.
+
+Giữ hành vi gõ/focus/xóa không tự cuộn, submit mới cuộn catalog; offset header chỉ trên anchor, không scroll-padding toàn trang. Cụm ô tìm/Switch dùng toàn hàng dưới logo/giỏ trên tablet/mobile; CSS input header chỉ áp dụng input trực tiếp.
+
+## Bộ lọc catalog
+
+Giữ danh mục ở đầu trang, bỏ dãy button thể loại lặp lại trong vùng kết quả. Một nút Bộ lọc mở Drawer bên phải (tối đa 440px, toàn chiều ngang trên màn hình hẹp), có danh sách chọn thể loại, preset/ô giá tiền Việt và sách còn hàng. Footer cố định Xóa tất cả/Xem kết quả; chọn nháp, đóng để hủy, chỉ Xem kết quả mới áp dụng. Bên ngoài hiển thị số điều kiện và tag để gỡ nhanh. Mọi thao tác giữ q/mode, reset page khi áp dụng.
+
+Ô tìm kiếm keyword và nội dung embedding cùng tra tên sách, tác giả, thể loại, nhà xuất bản và mô tả. Switch tìm theo nhu cầu và hai mode độc lập giữ nguyên.

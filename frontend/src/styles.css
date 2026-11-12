@@ -166,8 +166,10 @@
   --line: #edf0ef;
   --yellow: #ffc521;
 }
-html {
-  scroll-padding-top: calc(var(--site-header-height, 0px) + 16px);
+#catalog,
+#main-content {
+  /* Chừa header ở đích cuộn, tránh Chrome cuộn trang khi gõ trong header sticky. */
+  scroll-margin-top: calc(var(--site-header-height, 0px) + 16px);
 }
 * {
   box-sizing: border-box;
@@ -289,7 +291,7 @@ header {
 .site-header .search {
   @apply tw-rounded-lg tw-pl-3;
 }
-.site-header .search input {
+.site-header .search > input {
   @apply tw-min-h-11 tw-px-3 tw-py-2 tw-leading-6;
 }
 .site-header .search button {
@@ -369,7 +371,7 @@ header {
   padding-left: 17px;
   color: #52675e;
 }
-.search input {
+.search > input {
   border: 0;
   background: transparent;
   min-width: 0;
@@ -2389,7 +2391,7 @@ select {
 }
 .form-field input,
 .form-field textarea,
-.search input {
+.search > input {
   font-size: 16px;
   line-height: 1.6;
 }
@@ -2399,7 +2401,7 @@ select {
 }
 .form-field input::placeholder,
 .form-field textarea::placeholder,
-.search input::placeholder {
+.search > input::placeholder {
   color: #66756e;
 }
 .coupon input {

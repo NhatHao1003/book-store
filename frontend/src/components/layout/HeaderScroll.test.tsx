@@ -93,6 +93,34 @@ afterEach(() => {
 });
 
 describe('Header search scrolling', () => {
+  it('submits the selected semantic mode and preserves filters without pagination or sort', async () => {
+    const user = userEvent.setup();
+    page('/?q=Java&category=Kỹ+năng&sort=price_asc&page=2#catalog');
+    const toggle = screen.getByRole('switch', { name: 'Tìm theo nhu cầu' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(
+      screen
+        .getByRole('textbox', { name: 'Tìm kiếm sách' })
+        .getAttribute('placeholder'),
+    ).toContain('người mới bắt đầu');
+    const beforeSubmit = new URLSearchParams(
+      screen.getByLabelText('URL hiện tại').textContent ?? '',
+    );
+    expect(beforeSubmit.get('mode')).toBeNull();
+    expect(beforeSubmit.get('q')).toBe('Java');
+    await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
+    const params = new URLSearchParams(
+      screen.getByLabelText('URL hiện tại').textContent ?? '',
+    );
+    expect(params.get('mode')).toBe('semantic');
+    expect(params.get('q')).toBe('Java');
+    expect(params.get('category')).toBe('Kỹ năng');
+    expect(params.has('page')).toBe(false);
+    expect(params.has('sort')).toBe(false);
+  });
+
   it('does not scroll when focusing or editing a search before submitting', async () => {
     const user = userEvent.setup();
     page('/?q=sách#catalog');

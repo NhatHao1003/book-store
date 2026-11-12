@@ -50,7 +50,11 @@ it('requests 15 books per page and preserves the remaining items on the last pag
     { initialProps: { page: 0 }, wrapper },
   );
   await waitFor(() => expect(result.current.data?.items).toHaveLength(15));
-  expect(result.current.data?.totalPages).toBe(2);
+  expect(
+    result.current.data && 'totalPages' in result.current.data
+      ? result.current.data.totalPages
+      : undefined,
+  ).toBe(2);
   rerender({ page: 1 });
   await waitFor(() => expect(result.current.data?.items).toHaveLength(9));
   expect(result.current.data?.items[0].id).toBe(16);

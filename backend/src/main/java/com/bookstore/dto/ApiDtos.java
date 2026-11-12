@@ -13,13 +13,6 @@ public final class ApiDtos {
     public record PageResponse<T>(List<T> items, int page, int size, long totalItems, int totalPages) {
     }
 
-    public record SearchMetadata(String mode, String status, String message) {
-    }
-
-    public record BookSearchResponse(List<BookResponse> items, int page, int size, long totalItems,
-                                     int totalPages, SearchMetadata search) {
-    }
-
     public record CategoryResponse(Integer id, String name, String slug) {
     }
 

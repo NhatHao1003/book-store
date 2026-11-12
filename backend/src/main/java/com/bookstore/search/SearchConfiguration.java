@@ -1,13 +1,14 @@
 package com.bookstore.search;
 
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.ollama.OllamaEmbeddingModel;
-import org.springframework.ai.ollama.api.OllamaApi;
-import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.mariadb.MariaDBVectorStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -20,36 +21,49 @@ import java.time.Duration;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@EnableConfigurationProperties(SemanticSearchProperties.class)
+@EnableConfigurationProperties(SearchConfiguration.Properties.class)
 public class SearchConfiguration {
+    // Bảng riêng, không đọc nhầm vector EmbeddingGemma dù cùng 768 chiều.
+    public static final String VECTOR_TABLE = "book_search_vectors_gemini";
+
     @Bean
     @ConditionalOnProperty(name = "app.search.semantic.enabled", havingValue = "true")
-    EmbeddingModel embeddingModel(SemanticSearchProperties properties) {
-        var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+    EmbeddingModel embeddingModel(Properties properties,
+            @Value("${app.search.semantic.api-key:}") String apiKey) {
+        if (apiKey.isBlank()) {
+            return null;
+        }
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
-        var factory = new JdkClientHttpRequestFactory(client);
+        var factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(Duration.ofSeconds(properties.timeoutSeconds()));
-
-        // Spring AI gọi API Ollama giúp ta; không cần tự viết request/response HTTP.
-        var api = OllamaApi.builder().baseUrl(properties.baseUrl())
-                .restClientBuilder(RestClient.builder().requestFactory(factory)).build();
-        var ollama = OllamaEmbeddingModel.builder().ollamaApi(api)
-                .defaultOptions(OllamaEmbeddingOptions.builder().model(properties.model())
-                        .dimensions(properties.dimensions()).keepAlive("30m").truncate(false).build())
-                .build();
-        // Lớp nhỏ này chỉ thêm prefix đúng cho sách/câu tìm và giới hạn lời gọi.
-        return new BookEmbeddingModel(ollama, properties);
+        var client = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com")
+                .defaultHeader("x-goog-api-key", apiKey).requestFactory(factory).build();
+        return new GeminiEmbeddingModel(client);
     }
 
     @Bean
     @ConditionalOnProperty(name = "app.search.semantic.enabled", havingValue = "true")
-    VectorStore vectorStore(JdbcTemplate jdbc, EmbeddingModel embeddingModel,
-                           SemanticSearchProperties properties) {
-        // Spring AI tự tạo embedding khi add(), tự truy vấn cosine khi similaritySearch().
-        // Bảng do migration tạo; không tạo/xóa schema hoặc gọi Ollama khi khởi động.
-        return MariaDBVectorStore.builder(jdbc, embeddingModel)
-                .vectorTableName("book_search_vectors").dimensions(properties.dimensions())
+    VectorStore vectorStore(JdbcTemplate jdbc, ObjectProvider<EmbeddingModel> models) {
+        var model = models.getIfAvailable();
+        if (model == null) {
+            return null;
+        }
+        return MariaDBVectorStore.builder(jdbc, model).vectorTableName(VECTOR_TABLE).dimensions(768)
                 .distanceType(MariaDBVectorStore.MariaDBDistanceType.COSINE)
                 .initializeSchema(false).schemaValidation(false).build();
+    }
+
+    @ConfigurationProperties("app.search.semantic")
+    public record Properties(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("0.675") double minSimilarity,
+            @DefaultValue("15") int timeoutSeconds) {
+        public Properties {
+            if (minSimilarity < 0 || minSimilarity > 1 || !Double.isFinite(minSimilarity)
+                    || timeoutSeconds < 1 || timeoutSeconds > 120) {
+                throw new IllegalArgumentException("Cấu hình tìm kiếm ngữ nghĩa không hợp lệ.");
+            }
+        }
     }
 }

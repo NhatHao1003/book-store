@@ -1,5 +1,6 @@
 target/
 application-local.properties
+application.properties
 .env
 .m2/
 *.log

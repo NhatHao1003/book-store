@@ -21,7 +21,8 @@ import { useAppSelector, useAppDispatch } from '../../store/hooks';
 import { signedOut } from '../../store/authSlice';
 import { axiosClient, apiError } from '../../api/axiosClient';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, message } from 'antd';
+import { Button, Switch, message } from 'antd';
+import type { SearchMode } from '../../features/search/searchTypes';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export function Logo() {
@@ -93,6 +94,12 @@ export default function Header() {
   const [params] = useSearchParams();
   const appliedQuery = params.get('q') ?? '';
   const [query, setQuery] = useState(appliedQuery);
+  const appliedMode =
+    params.get('mode') === 'semantic' ? 'semantic' : 'keyword';
+  const [mode, setMode] = useState<SearchMode>(appliedMode);
+  useEffect(() => {
+    setMode(appliedMode);
+  }, [appliedMode]);
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -104,6 +111,8 @@ export default function Header() {
     if (pathname === '/' && params.has('q')) {
       const next = new URLSearchParams(params);
       next.delete('q');
+      next.delete('mode');
+      setMode('keyword');
       next.delete('page');
       if (next.get('sort') === 'relevance') {
         next.delete('sort');
@@ -142,43 +151,86 @@ export default function Header() {
           `}
         >
           <Logo />
-          <form
-            className="search"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if ((params.get('q') ?? '') === query) {
-                void client.invalidateQueries({ queryKey: ['books'] });
-              }
-              navigate(`/?q=${encodeURIComponent(query)}#catalog`, {
-                state: { scrollToCatalog: true },
-              });
-            }}
-          >
-            <Search size={18} />
-            <input
-              ref={searchInput}
-              aria-label="Tìm kiếm sách"
-              placeholder="Tìm tên sách hoặc mô tả điều bạn muốn đọc…"
-              maxLength={500}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query && (
-              <Button
-                type="text"
-                htmlType="button"
-                className="search-clear"
-                aria-label="Xóa tìm kiếm"
-                title="Xóa tìm kiếm"
-                icon={<X size={16} />}
-                onClick={clearSearch}
+          <div className="tw-min-w-0 tw-flex-1 tablet:tw-order-3 tablet:tw-basis-full">
+            <form
+              className="search"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if ((params.get('q') ?? '') === query) {
+                  void client.invalidateQueries({ queryKey: ['books'] });
+                }
+                if (mode === 'semantic' && !query.trim()) {
+                  message.info('Vui lòng nhập nhu cầu tìm sách.');
+                  return;
+                }
+                const next = new URLSearchParams(
+                  pathname === '/' ? params : undefined,
+                );
+                next.set('q', query.trim());
+                next.set('mode', mode);
+                next.delete('page');
+                if (mode === 'semantic') {
+                  next.delete('sort');
+                  next.delete('size');
+                }
+                navigate('/?' + next.toString() + '#catalog', {
+                  state: { scrollToCatalog: true },
+                });
+              }}
+            >
+              <Search size={18} />
+              <input
+                ref={searchInput}
+                aria-label="Tìm kiếm sách"
+                placeholder={
+                  mode === 'semantic'
+                    ? 'Ví dụ: sách lập trình cho người mới bắt đầu…'
+                    : 'Tên sách, tác giả, thể loại, NXB hoặc mô tả…'
+                }
+                maxLength={500}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               />
-            )}
-            <button type="submit">
-              Tìm kiếm <ArrowRight size={16} />
-            </button>
-          </form>
+              {query && (
+                <Button
+                  type="text"
+                  htmlType="button"
+                  className="search-clear"
+                  aria-label="Xóa tìm kiếm"
+                  title="Xóa tìm kiếm"
+                  icon={<X size={16} />}
+                  onClick={clearSearch}
+                />
+              )}
+              <button type="submit">
+                Tìm kiếm <ArrowRight size={16} />
+              </button>
+            </form>
+            <div className="tw-mt-2 tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-muted">
+              <Switch
+                id="semantic-search"
+                aria-label="Tìm theo nhu cầu"
+                size="small"
+                checked={mode === 'semantic'}
+                onChange={(checked) =>
+                  setMode(checked ? 'semantic' : 'keyword')
+                }
+              />
+              <label
+                htmlFor="semantic-search"
+                className="tw-cursor-pointer"
+              >
+                Tìm theo nhu cầu
+              </label>
+              <span className="mobile:tw-hidden">
+                ·{' '}
+                {mode === 'semantic'
+                  ? 'Hiểu ý nghĩa câu tìm'
+                  : 'Đang tìm theo thông tin sách'}
+              </span>
+            </div>
+          </div>
           <Link
             className="header-cart"
             to="/cart"

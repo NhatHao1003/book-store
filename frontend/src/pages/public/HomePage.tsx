@@ -12,6 +12,8 @@ import {
   Truck,
   Feather,
 } from 'lucide-react';
+import { Button } from 'antd';
+import CatalogFilters from '../../features/search/CatalogFilters';
 import { useSearchParams } from 'react-router-dom';
 import { useCategories, useBooks } from '../../hooks/useCatalog';
 import { apiError } from '../../api/axiosClient';
@@ -32,7 +34,8 @@ export default function HomePage() {
   const [params, setParams] = useSearchParams();
   const category = params.get('category') ?? 'Tất cả sách';
   const query = params.get('q') ?? '';
-  const sort = params.get('sort') ?? (query.trim() ? 'relevance' : 'featured');
+  const mode = params.get('mode') === 'semantic' ? 'semantic' : 'keyword';
+  const sort = params.get('sort') ?? 'newest';
   const categoryQuery = useCategories();
   const categories = [
     'Tất cả sách',
@@ -40,7 +43,31 @@ export default function HomePage() {
   ];
   const categoryId = categoryQuery.data?.find((c) => c.name === category)?.id;
   const page = Math.max(0, Number(params.get('page')) || 0);
-  const bookQuery = useBooks({ q: query, categoryId, sort, page });
+  const minPrice = params.get('minPrice')
+    ? Number(params.get('minPrice'))
+    : undefined;
+  const maxPrice = params.get('maxPrice')
+    ? Number(params.get('maxPrice'))
+    : undefined;
+  const inStock = params.get('inStock') === 'true';
+  const bookQuery = useBooks({
+    mode,
+    q: query,
+    categoryId,
+    minPrice,
+    maxPrice,
+    inStock,
+    sort,
+    page,
+  });
+  const totalPages =
+    bookQuery.data && 'totalPages' in bookQuery.data
+      ? bookQuery.data.totalPages
+      : 0;
+  const totalItems =
+    bookQuery.data && 'totalItems' in bookQuery.data
+      ? bookQuery.data.totalItems
+      : 0;
   const books = bookQuery.data?.items ?? [];
   const selectCategory = (value: string) => {
     const next = new URLSearchParams(params);
@@ -207,35 +234,34 @@ export default function HomePage() {
                 : 'Một chút tri thức, một chút cảm hứng cho mỗi ngày.'}
             </p>
           </div>
-          <select
-            aria-label="Sắp xếp sách"
-            value={sort}
-            onChange={(e) => {
-              const next = new URLSearchParams(params);
-              next.set('sort', e.target.value);
-              next.delete('page');
-              setParams(next, {
-                preventScrollReset: true,
-              });
-            }}
-          >
-            <option value="relevance">Phù hợp nhất</option>
-            <option value="featured">Tuyển chọn EcoBook</option>
-            <option value="price_asc">Giá thấp đến cao</option>
-            <option value="price_desc">Giá cao đến thấp</option>
-          </select>
-        </div>
-        <div className="catalog-filters">
-          {categories.map((c) => (
-            <button
-              className={category === c ? 'active' : ''}
-              key={c}
-              onClick={() => selectCategory(c)}
+          {mode === 'keyword' && (
+            <select
+              aria-label="Sắp xếp sách"
+              value={sort}
+              onChange={(e) => {
+                const next = new URLSearchParams(params);
+                next.set('sort', e.target.value);
+                next.delete('page');
+                setParams(next, {
+                  preventScrollReset: true,
+                });
+              }}
             >
-              {c}
-            </button>
-          ))}
+              <option value="newest">Mới nhất</option>
+              <option value="featured">Tuyển chọn EcoBook</option>
+              <option value="price_asc">Giá thấp đến cao</option>
+              <option value="price_desc">Giá cao đến thấp</option>
+            </select>
+          )}
         </div>
+        {mode === 'semantic' && (
+          <p>Tối đa 20 sách phù hợp nhất · Sắp xếp theo mức độ phù hợp.</p>
+        )}
+        <CatalogFilters
+          categories={categoryQuery.data ?? []}
+          params={params}
+          onChange={(next) => setParams(next, { preventScrollReset: true })}
+        />
         {bookQuery.isPending ? (
           <p role="status">Đang tải sách…</p>
         ) : bookQuery.isError || categoryQuery.isError ? (
@@ -252,6 +278,18 @@ export default function HomePage() {
             >
               Thử lại
             </button>
+            {mode === 'semantic' && (
+              <Button
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set('mode', 'keyword');
+                  next.delete('page');
+                  setParams(next, { preventScrollReset: true });
+                }}
+              >
+                Chuyển sang tìm thông thường
+              </Button>
+            )}
           </div>
         ) : filtered.length ? (
           <div
@@ -284,7 +322,7 @@ export default function HomePage() {
             </button>
           </div>
         )}
-        {(bookQuery.data?.totalPages ?? 0) > 1 && (
+        {mode === 'keyword' && totalPages > 1 && (
           <div className="pagination">
             <button
               disabled={page === 0 || bookQuery.isFetching}
@@ -299,14 +337,10 @@ export default function HomePage() {
               Trang trước
             </button>
             <span>
-              Trang {page + 1} / {bookQuery.data?.totalPages} ·{' '}
-              {bookQuery.data?.totalItems} đầu sách
+              Trang {page + 1} / {totalPages} · {totalItems} đầu sách
             </span>
             <button
-              disabled={
-                page + 1 >= (bookQuery.data?.totalPages ?? 0) ||
-                bookQuery.isFetching
-              }
+              disabled={page + 1 >= (totalPages ?? 0) || bookQuery.isFetching}
               onClick={() => {
                 const next = new URLSearchParams(params);
                 next.set('page', String(page + 1));
