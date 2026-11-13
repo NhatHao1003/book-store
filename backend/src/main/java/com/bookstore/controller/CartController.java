@@ -3,6 +3,10 @@ package com.bookstore.controller;
 import com.bookstore.service.CartService;
 import com.bookstore.dto.ApiDtos.*;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.Authentication;
+import com.bookstore.tracking.*;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -10,9 +14,13 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/cart")
 public class CartController {
     private final CartService cart;
+    private final TrackingService tracking;
+    private final VisitorIdentity visitors;
 
-    public CartController(CartService c) {
+    public CartController(CartService c, TrackingService tracking, VisitorIdentity visitors) {
         cart = c;
+        this.tracking = tracking;
+        this.visitors = visitors;
     }
 
     @GetMapping
@@ -23,10 +31,15 @@ public class CartController {
     }
 
     @PostMapping("/items")
-    public CartResponse add(HttpSession s, @Valid @RequestBody CartItemRequest r) {
+    public CartResponse add(HttpSession s, @Valid @RequestBody CartItemRequest r,
+            HttpServletRequest request, HttpServletResponse response, Authentication auth) {
+        CartResponse result;
         synchronized (s) {
-            return cart.change(s, r.bookId(), r.quantity(), true);
+            result = cart.change(s, r.bookId(), r.quantity(), true);
         }
+        if (tracking.enabled())
+            tracking.recordServer(ActivityEventType.CART_ADD, visitors.resolve(request, response, auth), r.bookId(), null);
+        return result;
     }
 
     @PutMapping("/items/{id}")
