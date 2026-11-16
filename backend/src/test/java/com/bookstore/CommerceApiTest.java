@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.h2.Driver}",
         "spring.datasource.username=${TEST_DB_USER:sa}", "spring.datasource.password=${TEST_DB_PASSWORD:}",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
-        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false"})
+        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false", "app.tracking.enabled=true"})
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = CommerceApiTest.TestDatabaseGuard.class)
 public class CommerceApiTest {
@@ -59,6 +59,7 @@ public class CommerceApiTest {
 
     @Autowired
     OrderService orderService;
+    @Autowired com.bookstore.tracking.ActivityEventRepository activityEvents;
 
     Integer bookId;
 
@@ -103,12 +104,14 @@ public class CommerceApiTest {
                 new CheckoutRequest("Test User", "0912345678", "test@example.test", "123 Test Street, Test City", "",
                         "COD", null));
         long before = orders.count();
+        long trackedOrdersBefore = activityEvents.findAll().stream().filter(e -> e.eventType == com.bookstore.tracking.ActivityEventType.ORDER_CREATED).count();
         for (int i = 0; i < 2; i++)
             mvc.perform(post("/api/orders").session(s).header("Authorization", "Bearer " + token)
                             .header("Idempotency-Key", key).header("X-Requested-With", "XMLHttpRequest")
                             .contentType("application/json").content(body)).andExpect(status().isCreated())
                     .andExpect(jsonPath("$.total").value(180000)).andExpect(jsonPath("$.status").value("PENDING"));
         assertEquals(before + 1, orders.count());
+        assertEquals(trackedOrdersBefore + 1, activityEvents.findAll().stream().filter(e -> e.eventType == com.bookstore.tracking.ActivityEventType.ORDER_CREATED).count());
         assertEquals(0, books.findById(bookId).orElseThrow().stock);
         mvc.perform(get("/api/cart").session(s)).andExpect(jsonPath("$.count").value(0));
         var owner = accounts.findAll().stream().filter(a -> a.email.endsWith("@example.test")).findFirst()
@@ -117,6 +120,7 @@ public class CommerceApiTest {
 
     @Test
     void stockFailureKeepsCartAndRollback() throws Exception {
+        long eventsBefore = activityEvents.count();
         var s = new MockHttpSession();
         String token = register(UUID.randomUUID() + "@example.test", s);
         s.setAttribute("cart", Map.of(bookId, 2));
@@ -127,6 +131,7 @@ public class CommerceApiTest {
                         new CheckoutRequest("Test User", "0912345678", "test@example.test",
                                 "123 Test Street, Test City", "", "COD", null)))).andExpect(status().isConflict());
         assertEquals(before, orders.count());
+        assertEquals(eventsBefore, activityEvents.count());
         assertEquals(1, books.findById(bookId).orElseThrow().stock);
         assertNotNull(s.getAttribute("cart"));
     }

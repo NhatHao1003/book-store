@@ -7,6 +7,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import RouteScroll from '../common/RouteScroll';
+const tracking = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('../../features/tracking/trackEvent', () => ({ trackEvent: tracking.track }));
 
 vi.mock('../../hooks/useCart', () => ({
   useCart: () => ({ count: 0, items: [] }),
@@ -60,6 +62,7 @@ function page(path = '/cart') {
 }
 
 beforeEach(() => {
+  tracking.track.mockClear();
   client = new QueryClient();
   scrollIntoView.mockClear();
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -93,6 +96,19 @@ afterEach(() => {
 });
 
 describe('Header search scrolling', () => {
+  it('tracks only submitted non-empty searches, including repeating the same query', async () => {
+    const user = userEvent.setup();
+    page('/?q=Java&category=Kỹ+năng&page=2#catalog');
+    expect(tracking.track).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('switch', { name: 'Tìm theo nhu cầu' }));
+    expect(tracking.track).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
+    await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
+    expect(tracking.track).toHaveBeenCalledTimes(2);
+    const [first, second] = tracking.track.mock.calls.map(call => call[0]);
+    expect(first).toMatchObject({ eventType: 'SEARCH_SUBMITTED', query: 'Java', searchMode: 'semantic' });
+    expect(first.eventId).not.toBe(second.eventId);
+  });
   it('submits the selected semantic mode and preserves filters without pagination or sort', async () => {
     const user = userEvent.setup();
     page('/?q=Java&category=Kỹ+năng&sort=price_asc&page=2#catalog');

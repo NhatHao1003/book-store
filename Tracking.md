@@ -1,6 +1,8 @@
 # Kế hoạch xây dựng tracking hành vi và dashboard
 
-Ngày lập: 12/11/2026. Đây là kế hoạch kiến thức, luồng hoạt động và các bước triển khai cho đồ án; chưa tạo API, bảng dữ liệu hoặc giao diện thống kê. Đọc cùng [AIChat.md](AIChat.md) khi nối sự kiện chat.
+Ngày lập: 12/11/2026. Đây là kế hoạch kiến thức, luồng hoạt động và các bước triển khai cho đồ án. Đọc cùng [AIChat.md](AIChat.md) khi nối sự kiện chat.
+
+**Cập nhật 13/11/2026:** đã triển khai tracking xem/tìm/thêm giỏ/tạo đơn, migration V3 và dashboard Admin. Những mô tả “chưa có” bên dưới phản ánh hiện trạng lúc lập kế hoạch. Chat chưa có điểm phát thật; migration trên database nhóm và demo trình duyệt chưa chạy. Xem [hướng dẫn code và demo](USER_TRACKING_GUIDE.md) và [kết quả kiểm chứng](TRACKING_VERIFICATION.md). Giao diện dùng input ngày HTML và SVG thay cho dependency biểu đồ mới.
 
 ## 1. Mục tiêu và giới hạn
 

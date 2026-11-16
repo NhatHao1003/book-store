@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams, useLocation } from 'react-router-dom';
+import { trackEvent } from '../../features/tracking/trackEvent';
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,6 +24,17 @@ export default function BookDetailPage() {
   const { id } = useParams();
   const query = useBookDetail(id);
   const invalidId = !id || !/^[1-9]\d*$/.test(id) || Number(id) > 2147483647;
+  const location = useLocation();
+  const view = useRef<{ key: string; eventId: string } | null>(null);
+  useEffect(() => {
+    if (invalidId || !query.data || query.isError || query.data.id !== Number(id)) return;
+    const key = location.key + ':' + id;
+    if (view.current?.key === key) return;
+    view.current = { key, eventId: crypto.randomUUID() };
+    const source = location.state?.trackingSource;
+    void trackEvent({ eventId: view.current.eventId, eventType: 'BOOK_VIEW', bookId: query.data.id,
+      source: source === 'SEARCH' || source === 'CHAT' ? source : 'CATALOG' });
+  }, [id, invalidId, location.key, location.state, query.data, query.isError]);
 
   useEffect(() => {
     document.title = query.data

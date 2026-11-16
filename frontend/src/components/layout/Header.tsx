@@ -19,6 +19,7 @@ import { useCart } from '../../hooks/useCart';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import { useAppSelector, useAppDispatch } from '../../store/hooks';
 import { signedOut } from '../../store/authSlice';
+import { trackEvent } from '../../features/tracking/trackEvent';
 import { axiosClient, apiError } from '../../api/axiosClient';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Switch, message } from 'antd';
@@ -164,6 +165,7 @@ export default function Header() {
                   message.info('Vui lòng nhập nhu cầu tìm sách.');
                   return;
                 }
+                if (query.trim()) void trackEvent({ eventId: crypto.randomUUID(), eventType: 'SEARCH_SUBMITTED', query: query.trim(), searchMode: mode, source: 'SEARCH' });
                 const next = new URLSearchParams(
                   pathname === '/' ? params : undefined,
                 );
@@ -261,6 +263,7 @@ export default function Header() {
             <a href="/#catalog">Sách mới phát hành</a>
             <NavLink to="/cart">Giỏ hàng</NavLink>
             <NavLink to="/checkout">Thanh toán</NavLink>
+            {user?.role === 'ADMIN' && <Link to="/admin/analytics">Thống kê hành vi</Link>}
             {user ? (
               <button
                 className="auth-nav"
