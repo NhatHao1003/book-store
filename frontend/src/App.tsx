@@ -11,6 +11,8 @@ import AuthPage from './pages/public/AuthPage';
 import AuthBootstrap from './components/common/AuthBootstrap';
 import CartStatus from './components/common/CartStatus';
 import RouteScroll from './components/common/RouteScroll';
+import AdminRoute from './features/tracking/AdminRoute';
+import AnalyticsPage from './features/tracking/AnalyticsPage';
 
 export default function App() {
   return (
@@ -27,6 +29,7 @@ export default function App() {
       <CartStatus />
       <div id="main-content">
         <Routes>
+          <Route path="/admin/analytics" element={<AdminRoute><AnalyticsPage /></AdminRoute>} />
           <Route
             path="/"
             element={<HomePage />}

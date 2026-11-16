@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from './BookDetailPage';
 import BookCard from '../../components/book/BookCard';
@@ -13,7 +14,9 @@ const state = vi.hoisted(() => ({
   existing: 0,
   add: vi.fn(),
   refetch: vi.fn(),
+  track: vi.fn(),
 }));
+vi.mock('../../features/tracking/trackEvent', () => ({ trackEvent: state.track }));
 
 const fixture: BookResponse = {
   id: 1,
@@ -78,11 +81,24 @@ beforeEach(() => {
   state.add.mockReset();
   state.add.mockResolvedValue(undefined);
   state.refetch.mockReset();
+  state.track.mockClear();
 });
 
 afterEach(cleanup);
 
 describe('Book detail purchase flow', () => {
+  it('records one view under StrictMode and does not count data refetch as another view', () => {
+    const tree = () => <StrictMode><MemoryRouter initialEntries={['/books/1']}><Routes><Route path="/books/:id" element={<BookDetailPage />} /></Routes></MemoryRouter></StrictMode>;
+    state.pending = true;
+    const page = render(tree());
+    expect(state.track).not.toHaveBeenCalled();
+    state.pending = false;
+    page.rerender(tree());
+    expect(state.track).toHaveBeenCalledTimes(1);
+    expect(state.track).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'BOOK_VIEW', bookId: 1, source: 'CATALOG' }));
+    page.rerender(tree());
+    expect(state.track).toHaveBeenCalledTimes(1);
+  });
   it('opens a book from its card image and displays API information', async () => {
     const user = userEvent.setup();
     render(

@@ -7,7 +7,7 @@ Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API d�
 1. Dùng database MariaDB 11.8.9 `ecobook_db` đã được khởi tạo. [database.sql](database.sql) hiện gồm schema nghiệp vụ, 84 sách mẫu và bảng `book_search_vectors` rỗng. Chỉ dùng khi chuẩn bị database mới có thể xóa dữ liệu: **đây là script reset**, gồm đơn/tài khoản và vector nếu đã tồn tại. Không chạy lại khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này.
 2. Đặt DB_URL, DB_USERNAME, DB_PASSWORD và JWT_SECRET (ngẫu nhiên ít nhất 32 byte) qua môi trường hoặc application.properties local được ignore. Xem .env.example cho tên biến; Spring Boot không tự nạp .env. Giữ cấu hình DB/JWT đang dùng.
 3. Chạy từ thư mục `backend`: `mvn spring-boot:run`, hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1` (tìm Maven trong PATH/IntelliJ).
-4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` sang `localhost:8080`. Dùng nhất quán một hostname frontend để giữ cookie phiên.
+4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` sang `localhost:8081`. Dùng nhất quán một hostname frontend để giữ cookie phiên.
 
 Backend mặc định kết nối `localhost:3306/ecobook_db`, không tạo/chỉnh schema (`ddl-auto=validate`, SQL init off). Env có thể thay đổi: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (tối thiểu 32 byte), `PORT`, `FRONTEND_ORIGINS`, `COOKIE_SECURE`.
 
@@ -110,3 +110,7 @@ Nếu import trong source đúng nhưng javap của target/classes/SearchService
 ### Khôi phục phạm vi tìm kiếm theo yêu cầu mới
 
 Cả keyword và nội dung embedding dùng đủ tên sách, tên tác giả, thể loại, nhà xuất bản và mô tả. Keyword là điều kiện OR trên năm trường, kết hợp AND với bộ lọc ACTIVE/giá/kho/thể loại đang chọn. Giữ ngưỡng semantic 0.675; không thêm ánh xạ từ khóa hoặc tự chuyển mode. Restart backend để job đồng bộ lại vector theo hash, không reset/migration. Do payload đã đổi, báo cáo đo chỉ tên/mô tả trước đó là lịch sử; chưa đo lại chất lượng Gemini của payload đầy đủ trong lần này.
+## User tracking
+
+Hướng dẫn cài migration, bật tính năng, đọc code và demo: [USER_TRACKING_GUIDE.md](../USER_TRACKING_GUIDE.md).
+Chạy `src/main/resources/db/migration/V3__activity_events.sql` trên database đã chọn trước khi khởi động backend mới. Bảng vẫn bắt buộc khi `TRACKING_ENABLED=false` do Hibernate validate schema.

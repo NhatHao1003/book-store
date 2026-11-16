@@ -1,13 +1,15 @@
 import { ShoppingCart, Check } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from 'antd';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Book } from '../../types/book';
 import { useCart } from '../../hooks/useCart';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from './BookCover';
 
 export default function BookCard({ book }: { book: Book }) {
+  const [params] = useSearchParams();
+  const trackingState = { trackingSource: params.get('q')?.trim() ? 'SEARCH' : 'CATALOG' };
   const { add, items, busy } = useCart();
   const [added, setAdded] = useState(false);
   const full =
@@ -17,6 +19,7 @@ export default function BookCard({ book }: { book: Book }) {
       <Link
         className="book-cover-link"
         to={`/books/${book.id}`}
+        state={trackingState}
         aria-label={`Xem chi tiết ${book.title}`}
       >
         <div className="cover-wrap">
@@ -34,6 +37,7 @@ export default function BookCard({ book }: { book: Book }) {
         <Link
           className="book-detail-link"
           to={`/books/${book.id}`}
+          state={trackingState}
         >
           {book.title}
         </Link>

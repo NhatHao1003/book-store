@@ -4,8 +4,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080',
-      '/files': 'http://localhost:8080',
+      '/api': 'http://localhost:8081',
+      '/files': 'http://localhost:8081',
     },
   },
 });
