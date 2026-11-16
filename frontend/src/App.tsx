@@ -11,6 +11,7 @@ import AuthPage from './pages/public/AuthPage';
 import AuthBootstrap from './components/common/AuthBootstrap';
 import CartStatus from './components/common/CartStatus';
 import RouteScroll from './components/common/RouteScroll';
+import ChatWidget from './features/chat/ChatWidget';
 import AdminRoute from './features/tracking/AdminRoute';
 import AnalyticsPage from './features/tracking/AnalyticsPage';
 
@@ -80,6 +81,7 @@ export default function App() {
         </Routes>
       </div>
       <Footer />
+      <ChatWidget />
     </CartProvider>
   );
 }
