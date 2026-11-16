@@ -5,9 +5,9 @@ Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API d�
 ## Khởi động
 
 1. Dùng database MariaDB 11.8.9 `ecobook_db` đã được khởi tạo. [database.sql](database.sql) hiện gồm schema nghiệp vụ, 84 sách mẫu và bảng `book_search_vectors` rỗng. Chỉ dùng khi chuẩn bị database mới có thể xóa dữ liệu: **đây là script reset**, gồm đơn/tài khoản và vector nếu đã tồn tại. Không chạy lại khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này.
-2. Đặt DB_URL, DB_USERNAME, DB_PASSWORD và JWT_SECRET (ngẫu nhiên ít nhất 32 byte) qua môi trường hoặc application.properties local được ignore. Xem .env.example cho tên biến; Spring Boot không tự nạp .env. Giữ cấu hình DB/JWT đang dùng.
+2. Sao chép `.env.example` thành `.env` trong `backend`, điền `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và `JWT_SECRET` (ngẫu nhiên ít nhất 32 byte). `application.yml` nạp `.env` khi chạy từ thư mục `backend`; không cần plugin IntelliJ. Dùng cú pháp Java properties: không bọc giá trị bằng dấu nháy, viết `\\` cho một dấu `\`. Có thể ghi đè bằng environment hoặc `application.properties` local được ignore. Giữ cấu hình DB/JWT đang dùng; không có khóa JWT mặc định dùng chung.
 3. Chạy từ thư mục `backend`: `mvn spring-boot:run`, hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1` (tìm Maven trong PATH/IntelliJ).
-4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` sang `localhost:8081`. Dùng nhất quán một hostname frontend để giữ cookie phiên.
+4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` và `/files` sang `localhost:8082`. Dùng nhất quán một hostname frontend để giữ cookie phiên. Backend mặc định dùng cổng 8082; nếu đổi `PORT`, cập nhật cả hai proxy trong `frontend/vite.config.ts`.
 
 Backend mặc định kết nối `localhost:3306/ecobook_db`, không tạo/chỉnh schema (`ddl-auto=validate`, SQL init off). Env có thể thay đổi: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (tối thiểu 32 byte), `PORT`, `FRONTEND_ORIGINS`, `COOKIE_SECURE`.
 

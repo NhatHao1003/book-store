@@ -12,6 +12,7 @@ import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel;
 import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,6 +79,7 @@ public class ChatConfiguration {
 
         var options = GoogleGenAiChatOptions.builder()
                 .model(properties.model())
+                .thinkingLevel(GoogleGenAiThinkingLevel.LOW)
                 .temperature(0.3) // Nhiệt độ thấp để giảm bịa đặt thông tin sách
                 .build();
 
@@ -137,7 +139,7 @@ public class ChatConfiguration {
     public record Properties(
             @DefaultValue("false") boolean enabled,
             @DefaultValue("") String apiKey,
-            @DefaultValue("gemini-3.6-flash") String model,
+            @DefaultValue("gemini-3.8-flash") String model,
             @DefaultValue("10") int memoryWindow,
             @DefaultValue("15") int timeoutSeconds,
             @DefaultValue("20") int rateLimitPer10min) {

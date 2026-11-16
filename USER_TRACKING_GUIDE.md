@@ -43,9 +43,9 @@ Trong Run → Edit Configurations → cấu hình `BookstoreApplication`:
 - Thêm environment variable `TRACKING_ENABLED=true`.
 - Để tạo tài khoản Admin demo riêng, thêm `ADMIN_EMAIL` là email demo chưa tồn tại và `ADMIN_PASSWORD` là mật khẩu demo từ 8 ký tự trở lên. Không dùng email đã đăng ký Customer: DataInitializer chỉ tạo khi email chưa tồn tại, không tự nâng quyền.
 
-Ứng dụng đọc cấu hình từ environment và file `application.properties` theo cấu hình hiện tại. File `.env` không tự được Spring Boot đọc; nếu nhóm dùng plugin IntelliJ để nạp `.env`, bảo đảm Run Configuration đã bật plugin đó. Không đưa mật khẩu/JWT vào source code.
+Ứng dụng đọc cấu hình từ environment, `backend/.env` và file `application.properties` local. `application.yml` đã khai báo nạp `.env`; đặt Working directory là thư mục `backend`, không cần plugin IntelliJ. Không đưa mật khẩu/JWT vào source code.
 
-Chạy `BookstoreApplication`, kiểm tra backend ở cổng `8081`. Nếu IDE đang chạy code cũ, dừng ứng dụng rồi build và chạy lại.
+Chạy `BookstoreApplication`, kiểm tra backend ở cổng `8082`. Nếu IDE đang chạy code cũ, dừng ứng dụng rồi build và chạy lại.
 
 Các cấu hình có thể thay đổi:
 
@@ -67,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Mở địa chỉ Vite in trong terminal, thường là `http://127.0.0.1:5173`. Dùng cùng hostname xuyên suốt demo, không đổi qua lại `localhost` và `127.0.0.1` vì cookie thuộc các hostname khác nhau. Proxy `/api` đã trỏ tới backend `8081`.
+Mở địa chỉ Vite in trong terminal, thường là `http://127.0.0.1:5173`. Dùng cùng hostname xuyên suốt demo, không đổi qua lại `localhost` và `127.0.0.1` vì cookie thuộc các hostname khác nhau. Proxy `/api` đã trỏ tới backend `8082`.
 
 Đăng nhập Admin, bấm **Thống kê hành vi** trên Header hoặc mở `/admin/analytics`. Customer nhập trực tiếp URL sẽ thấy thông báo không có quyền; backend cũng trả 403 nếu gọi API bằng token Customer.
 
