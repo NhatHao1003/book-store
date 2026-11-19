@@ -6,6 +6,7 @@ import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookSpecification;
 import com.bookstore.search.SearchDtos.*;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -48,10 +49,13 @@ public class SemanticSearchService {
         }
 
         // Chỉ lời gọi vector/API nằm trong catch; lỗi catalog không bị đổi thành lỗi AI.
-        List<org.springframework.ai.document.Document> documents;
+        List<Document> documents;
         try {
             documents = store.similaritySearch(org.springframework.ai.vectorstore.SearchRequest.builder()
-                    .query(query.q()).topK(state.count()).similarityThreshold(properties.minSimilarity()).build());
+                    .query(query.q())
+                    .topK(state.count())
+                    .similarityThreshold(properties.minSimilarity())
+                    .build());
         } catch (RuntimeException e) {
             throw unavailable("UNAVAILABLE", "Tìm theo nhu cầu tạm gián đoạn. Bạn có thể chọn tìm thông thường.");
         }

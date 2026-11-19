@@ -1,6 +1,8 @@
 # Kế hoạch xây dựng AI Chat tư vấn sách
 
-Ngày lập: 12/11/2026. Đây là tài liệu kiến thức và thiết kế triển khai, chưa phải tính năng đã hoàn thành. Áp dụng Java 21, Spring Boot 3.5.13, Spring AI 1.1.8 và React hiện tại; giữ cách viết đơn giản cho đồ án môn học.
+Ngày lập: 12/11/2026. Đây là tài liệu kiến thức và thiết kế triển khai, chưa phải tính năng đã hoàn thành. Áp dụng Java 21, Spring Boot 3.5.13, Spring AI 1.1.8 và React hiện tại; giữ cách viết đơn giản cho đồ án
+
+n môn học.
 
 ## 1. Kết quả cần xây dựng
 

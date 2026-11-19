@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Spring AI quản lý Document/VectorStore; adapter này yêu cầu Google tạo vector. */
+//chuyển vb thành vector
 public final class GeminiEmbeddingModel implements EmbeddingModel {
     private static final String MODEL = "models/gemini-embedding-001";
     private final RestClient client;

@@ -22,6 +22,7 @@ import java.time.Duration;
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
 @EnableConfigurationProperties(SearchConfiguration.Properties.class)
+//khởi tạo cấu hình, tp
 public class SearchConfiguration {
     // Bảng riêng, không đọc nhầm vector EmbeddingGemma dù cùng 768 chiều.
     public static final String VECTOR_TABLE = "book_search_vectors_gemini";
@@ -49,15 +50,20 @@ public class SearchConfiguration {
         if (model == null) {
             return null;
         }
-        return MariaDBVectorStore.builder(jdbc, model).vectorTableName(VECTOR_TABLE).dimensions(768)
+        return MariaDBVectorStore.builder(jdbc, model)
+                .vectorTableName(VECTOR_TABLE).dimensions(768)
                 .distanceType(MariaDBVectorStore.MariaDBDistanceType.COSINE)
                 .initializeSchema(false).schemaValidation(false).build();
     }
 
+
+
+
+
     @ConfigurationProperties("app.search.semantic")
     public record Properties(
             @DefaultValue("false") boolean enabled,
-            @DefaultValue("0.675") double minSimilarity,
+            @DefaultValue("0.45") double minSimilarity,
             @DefaultValue("15") int timeoutSeconds) {
         public Properties {
             if (minSimilarity < 0 || minSimilarity > 1 || !Double.isFinite(minSimilarity)

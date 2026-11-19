@@ -63,7 +63,7 @@ app.search.semantic.api-key=YOUR_GEMINI_API_KEY
 ```
 
 Không đặt key thật trong annotation Java, application.yml được commit, frontend hoặc log. Có thể dùng GEMINI_API_KEY/SEMANTIC_SEARCH_ENABLED qua môi trường thay thế; application.yml ánh xạ vào cùng thuộc tính. .env.example chỉ là mẫu, không tự nạp.
-4. Bỏ các override local cũ app.search.semantic.min-similarity=0.35/0.36 nếu còn; những số đó đã đo cho EmbeddingGemma. Đặt SEMANTIC_MIN_SIMILARITY theo kết quả đánh giá Gemini. Giữ ngưỡng 0.675. Theo yêu cầu mới, nội dung embedding đã khôi phục đủ năm trường; số đo 30 câu của phương án chỉ tên/mô tả là lịch sử, không đại diện cho chất lượng của payload hiện tại.
+4. Dùng ngưỡng chung 0.45 cho tìm kiếm semantic và chatbot. application.yml đặt trực tiếp min-similarity: 0.45; nếu cấu hình trong backend/application.properties hoặc backend/.env, dùng app.search.semantic.min-similarity=0.45. Bỏ biến SEMANTIC_MIN_SIMILARITY cũ vì application.yml không còn ánh xạ biến này. Nội dung embedding gồm đủ năm trường; số đo 30 câu của phương án chỉ tên/mô tả là lịch sử, không đại diện cho chất lượng của payload hiện tại.
 5. Restart backend. Job sau khoảng 5 giây lập chỉ mục, rồi mỗi 60 giây cập nhật theo hash, lô 16 sách. Trong thời gian chuẩn bị, semantic trả SEMANTIC_INDEXING; keyword vẫn hoạt động.
 
 Không có key hoặc semantic tắt vẫn khởi động được, không đòi bảng vector. Nếu đã có key nhưng chưa chạy V2 thì semantic báo UNAVAILABLE; kiểm tra bảng/quyền DB trước khi thử lại. Không ghi key thật vào tài liệu hoặc gửi nguyên lỗi provider cho client.

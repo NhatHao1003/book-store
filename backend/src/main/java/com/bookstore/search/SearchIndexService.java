@@ -20,6 +20,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
+//tạo và đồng bộ vector
 @Component
 public class SearchIndexService {
     private static final Logger log = LoggerFactory.getLogger(SearchIndexService.class);
@@ -73,8 +74,8 @@ public class SearchIndexService {
                 }
             }
             var removed = existing.keySet().stream().filter(id -> !activeIds.contains(id)).toList();
-            for (int start = 0; start < changed.size(); start += 16) {
-                store.add(changed.subList(start, Math.min(start + 16, changed.size())));
+            for (int i = 0; i < changed.size(); i += 16) {
+                store.add(changed.subList(i, Math.min(i + 16, changed.size())));
             }
             if (!removed.isEmpty()) {
                 store.delete(removed);

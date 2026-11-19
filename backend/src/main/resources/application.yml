@@ -36,8 +36,7 @@ app:
     semantic:
       enabled: ${SEMANTIC_SEARCH_ENABLED:false}
       api-key: ${GEMINI_API_KEY:}
-      # Đã đo trên catalog hiện tại; ưu tiên tránh sách ngoài nhu cầu.
-      min-similarity: ${SEMANTIC_MIN_SIMILARITY:0.675}
+      min-similarity: 0.45
       refresh-ms: 60000
       timeout-seconds: 15
   ai:
