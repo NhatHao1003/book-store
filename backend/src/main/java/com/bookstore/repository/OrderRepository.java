@@ -5,7 +5,10 @@ import org.springframework.data.jpa.repository.*;
 
 import java.util.Optional;
 
-public interface OrderRepository extends JpaRepository<Order, Long> {
+public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id=:id")
+    Optional<Order> lockById(Long id);
     @EntityGraph(attributePaths = "items")
     Optional<Order> findByAccountIdAndRequestKey(Long accountId, String requestKey);
 

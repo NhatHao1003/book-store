@@ -11,6 +11,9 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import com.bookstore.dto.AdminDtos;
+import com.bookstore.dto.AdminDtos.*;
+import org.springframework.data.domain.*;
 
 @Service
 public class OrderService {
@@ -115,6 +118,77 @@ public class OrderService {
         return response(orders.findByIdAndAccountId(id, accountId)
                 .orElseThrow(() -> new BusinessException(404, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.")));
     }
+
+    @Transactional(readOnly=true)
+    public PageResponse<OrderRow> adminList(String q,String status,LocalDate from,LocalDate to,Pageable page) {
+        if(status!=null && !Set.of("PENDING","CONFIRMED","SHIPPING","DELIVERED","CANCELLED").contains(status)
+                || from!=null && to!=null && from.isAfter(to))
+            throw new BusinessException(400,"INVALID_FILTER","Trạng thái hoặc khoảng ngày không hợp lệ.");
+        var zone=ZoneId.of("Asia/Bangkok");
+        var sorted=PageRequest.of(page.getPageNumber(),page.getPageSize(),Sort.by(Sort.Direction.DESC,"createdAt","id"));
+        return AdminDtos.page(orders.findAll((root,query,cb)-> {
+            var conditions=new ArrayList<jakarta.persistence.criteria.Predicate>();
+            if(status!=null) conditions.add(cb.equal(root.get("status"),status));
+            if(from!=null) conditions.add(cb.greaterThanOrEqualTo(root.get("createdAt"),from.atStartOfDay(zone).toInstant()));
+            if(to!=null) conditions.add(cb.lessThan(root.get("createdAt"),to.plusDays(1).atStartOfDay(zone).toInstant()));
+            if(q!=null && !q.isBlank()) {
+                String term="%"+q.trim().toLowerCase(Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
+                conditions.add(cb.or(cb.like(cb.lower(root.get("code")),term,'\\'),cb.like(cb.lower(root.get("receiverName")),term,'\\')));
+            }
+            return cb.and(conditions.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        },sorted).map(o->new OrderRow(o.id,o.code,o.receiverName,o.total,o.status,o.paymentStatus,o.paymentMethod,o.createdAt)));
+    }
+
+    @Transactional(readOnly=true)
+    public OrderDetail adminDetail(Long id) { return adminResponse(orders.findById(id).orElseThrow(this::notFound)); }
+
+    @Transactional
+    public OrderDetail transition(Long id,Long adminId,OrderStatusRequest request) {
+        var order=orders.lockById(id).orElseThrow(this::notFound);
+        if(order.status.equals(request.targetStatus())) return adminResponse(order);
+        if(!order.status.equals(request.expectedStatus())) throw conflict();
+        boolean cancel="CANCELLED".equals(request.targetStatus());
+        boolean allowed=switch(order.status) {
+            case "PENDING" -> "CONFIRMED".equals(request.targetStatus()) || cancel;
+            case "CONFIRMED" -> "SHIPPING".equals(request.targetStatus()) || cancel;
+            case "SHIPPING" -> "DELIVERED".equals(request.targetStatus());
+            default -> false;
+        };
+        if(!allowed) throw conflict();
+        String reason=request.reason()==null?null:request.reason().trim();
+        if(cancel) {
+            if(reason==null || reason.isBlank() || reason.length()>255)
+                throw new BusinessException(400,"CANCELLATION_REASON_REQUIRED","Nhập lý do hủy từ 1 đến 255 ký tự.");
+            if(!"UNPAID".equals(order.paymentStatus)) throw conflict();
+            for(var item:order.items.stream().sorted(Comparator.comparing(i->i.bookId)).toList()) {
+                var book=books.lockById(item.bookId).orElseThrow(this::conflict);
+                if(item.quantity<1 || book.soldQuantity<item.quantity || book.stock>Integer.MAX_VALUE-item.quantity) throw conflict();
+                book.stock+=item.quantity;
+                book.soldQuantity-=item.quantity;
+            }
+            if(order.promotionCode!=null) {
+                var promotion=promotions.find(order.promotionCode,true);
+                if(promotion.usedCount<1) throw conflict();
+                promotion.usedCount--;
+            }
+        }
+        order.status=request.targetStatus();
+        if("DELIVERED".equals(order.status) && "COD".equals(order.paymentMethod)) order.paymentStatus="PAID";
+        var history=new OrderStatusHistory();history.orderId=id;history.status=order.status;history.changedBy=adminId;
+        history.changedAt=Instant.now();history.note=cancel?reason:null;histories.saveAndFlush(history);
+        return adminResponse(order);
+    }
+
+    private OrderDetail adminResponse(Order order) {
+        var history=histories.findByOrderIdOrderByChangedAtAscIdAsc(order.id);
+        var names=new HashMap<Long,String>();
+        accounts.findAllById(history.stream().map(h->h.changedBy).filter(Objects::nonNull).distinct().toList())
+                .forEach(a->names.put(a.id,a.fullName));
+        return new OrderDetail(response(order),order.email,order.receiverPhone,order.shippingAddress,order.note,
+                history.stream().map(h->new OrderHistoryRow(h.status,h.changedBy,names.get(h.changedBy),h.changedAt,h.note)).toList());
+    }
+    private BusinessException notFound() { return new BusinessException(404,"ORDER_NOT_FOUND","Không tìm thấy đơn hàng."); }
+    private BusinessException conflict() { return new BusinessException(409,"ORDER_CONFLICT","Đơn hàng hoặc bộ đếm tồn kho đã thay đổi. Vui lòng tải lại."); }
 
     private OrderResponse response(Order o) {
         return new OrderResponse(o.id, o.code, o.receiverName, o.items.stream().mapToInt(i -> i.quantity).sum(),

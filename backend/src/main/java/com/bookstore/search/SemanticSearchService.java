@@ -6,6 +6,7 @@ import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookSpecification;
 import com.bookstore.search.SearchDtos.*;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -39,19 +40,16 @@ public class SemanticSearchService {
         if (!properties.enabled() || store == null) {
             throw unavailable("DISABLED", "Tìm theo nhu cầu chưa được bật hoặc thiếu API key.");
         }
-        var state = index.state();
-        if (!"READY".equals(state.status())) {
-            throw unavailable(state.status(), "Chỉ mục tìm theo nhu cầu chưa sẵn sàng. Vui lòng thử lại sau.");
-        }
-        if (state.count() == 0) {
-            return response(List.of(), query.limit());
-        }
-
         // Chỉ lời gọi vector/API nằm trong catch; lỗi catalog không bị đổi thành lỗi AI.
-        List<org.springframework.ai.document.Document> documents;
+        List<Document> documents;
         try {
+            int count=index.countVectors();
+            if(count==0) return response(List.of(),query.limit());
             documents = store.similaritySearch(org.springframework.ai.vectorstore.SearchRequest.builder()
-                    .query(query.q()).topK(state.count()).similarityThreshold(properties.minSimilarity()).build());
+                    .query(query.q())
+                    .topK(count)
+                    .similarityThreshold(properties.minSimilarity())
+                    .build());
         } catch (RuntimeException e) {
             throw unavailable("UNAVAILABLE", "Tìm theo nhu cầu tạm gián đoạn. Bạn có thể chọn tìm thông thường.");
         }

@@ -2,6 +2,14 @@
 
 React + TypeScript + Vite. Frontend gọi Spring Boot API, không fallback sang catalog/checkout mô phỏng.
 
+## Quản trị
+
+ADMIN vào `/admin` hoặc chọn **Quản trị cửa hàng** sau đăng nhập. Khu vực này có sách, tài khoản CUSTOMER, đơn hàng, tích hợp AI và analytics; dùng layout riêng không có giỏ hàng/chatbot. Mã nằm trong `src/features/admin/`, kế thừa màu/font EcoBook và dùng Ant Design cho dialog/select.
+
+Các bảng tìm/lọc/phân trang phía server, tham số nằm trong URL. Sách dùng version để chống ghi đè; tài khoản chỉ khóa/mở khóa; đơn COD đi theo trạng thái hợp lệ và lưu lịch sử. Trang AI chỉ đọc thông tin, không sửa model/key, có **Đồng bộ lại/Thử lại** khi vector thiếu/cũ/dư. Chỉ đọc tiến độ định kỳ khi đang chạy, không gọi Gemini lúc mở trang.
+
+Xem [hướng dẫn sử dụng và SQL](../backend/ADMIN_GUIDE.md) và [luồng ngữ nghĩa đơn giản](../backend/SEMANTIC_SEARCH.md). Không có scheduler hoặc startup full scan cho vector. Backend luôn kiểm tra ADMIN; frontend guard không thay thế phân quyền.
+
 ## Ant Design và Tailwind CSS
 
 Ant Design 5 cung cấp component tương tác, thông báo và xác nhận thao tác. Tailwind CSS 3.4.19 qua PostCSS quản lý các bố cục chính, khoảng cách, màu sắc và responsive. Phiên bản 3.4 được chọn vì đã có sẵn trong môi trường cục bộ để cài và kiểm chứng offline khi npm registry bị chặn.
@@ -42,7 +50,7 @@ Request đọc giỏ dùng tín hiệu hủy của TanStack Query. Trước đă
 
 Routes: /, /cart, /login, /register, /checkout, /checkout/success?order={id}. Trang thành công gọi GET /api/orders/{id} và yêu cầu tài khoản sở hữu đơn. Tài khoản mẫu lịch sử trong SQL bị khóa; hãy đăng ký tài khoản mới để thử.
 
-Ô tìm kiếm hỗ trợ nhập tên/tác giả hoặc mô tả nhu cầu; q tối đa 500 ký tự. Khi có q, frontend mặc định `sort=relevance` (Phù hợp nhất), giữ q và reset page khi đổi sort. Nhấn tìm lại cùng câu sẽ làm mới query. Message trong kết quả lấy từ metadata `search` của API để phân biệt tìm kết hợp với fallback từ khóa. Backend dùng Spring AI + Ollama + MariaDB Vector; cấu hình và giải thích nằm ở `../backend/README.md`. Frontend chỉ gọi API catalog, không gọi Ollama hoặc giữ khóa provider.
+Ô tìm kiếm có hai mode keyword và semantic, q tối đa 500 ký tự. Message lấy từ metadata `search` của API; lỗi AI không tự đổi sang keyword. Backend dùng Spring AI + Gemini + MariaDB Vector, xem `../backend/README.md`. Frontend chỉ gọi API catalog, không gọi Google hoặc giữ khóa provider.
 
 Header chính và thanh điều hướng được ghim khi cuộn. Gửi form tìm kiếm bằng nút hoặc Enter sẽ cuộn tới catalog, kể cả tìm lại cùng câu. Chiều cao header được đo để bù vị trí anchor trên desktop/mobile; cuộn mượt tôn trọng thiết lập giảm chuyển động của người dùng. Dải thông báo trên header cuộn bình thường.
 

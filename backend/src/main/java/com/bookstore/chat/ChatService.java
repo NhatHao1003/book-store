@@ -51,6 +51,7 @@ public class ChatService {
     private final ChatRateLimiter rateLimiter;
     private final ChatConfiguration.Properties properties;
     private final TransactionTemplate readTemplate;
+    private final com.bookstore.ai.AiStatusService aiStatus;
 
     // Quản lý lock riêng theo từng conversationId
     private final Map<String, ReentrantLock> conversationLocks = new ConcurrentHashMap<>();
@@ -64,7 +65,7 @@ public class ChatService {
             CatalogMapper catalogMapper,
             ChatRateLimiter rateLimiter,
             ChatConfiguration.Properties properties,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,com.bookstore.ai.AiStatusService aiStatus) {
         this.chatClient = chatClients.getIfAvailable();
         this.chatMemory = chatMemories.getIfAvailable();
         this.semanticSearch = semanticSearch;
@@ -75,6 +76,7 @@ public class ChatService {
         this.properties = properties;
         this.readTemplate = new TransactionTemplate(transactionManager);
         this.readTemplate.setReadOnly(true);
+        this.aiStatus=aiStatus;
     }
 
     /**
@@ -117,12 +119,21 @@ public class ChatService {
         try {
             // 6. Gọi ChatClient (Gemini) cùng tools và memory advisor
             String userMessage = request.message().trim();
-            String aiMessage = chatClient.prompt()
-                    .user(userMessage)
-                    .tools(bookTools)
-                    .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
-                    .call()
-                    .content();
+            String aiMessage;
+            try {
+                aiMessage = chatClient.prompt()
+                        .user(userMessage)
+                        .tools(bookTools)
+                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                        .call()
+                        .content();
+                aiStatus.success("CHAT");
+            } catch (RuntimeException e) {
+                if (!(e instanceof BusinessException) && !(e instanceof BookTools.ToolCallLimitException)) {
+                    aiStatus.failure("CHAT", "CHAT_UNAVAILABLE");
+                }
+                throw e;
+            }
 
             // 7. Đọc lại danh sách sách thật từ DB trong transaction ngắn độc lập
             List<BookResponse> books = fetchVerifiedBooks(bookTools.getMentionedBookIds());

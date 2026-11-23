@@ -15,6 +15,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -27,8 +28,18 @@ public class SearchConfiguration {
     public static final String VECTOR_TABLE = "book_search_vectors_gemini";
 
     @Bean
+    ThreadPoolTaskExecutor bookVectorExecutor() {
+        var executor=new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("book-vector-");
+        return executor;
+    }
+
+    @Bean
     @ConditionalOnProperty(name = "app.search.semantic.enabled", havingValue = "true")
-    EmbeddingModel embeddingModel(Properties properties,
+    EmbeddingModel embeddingModel(Properties properties,com.bookstore.ai.AiStatusService status,
             @Value("${app.search.semantic.api-key:}") String apiKey) {
         if (apiKey.isBlank()) {
             return null;
@@ -39,7 +50,7 @@ public class SearchConfiguration {
         factory.setReadTimeout(Duration.ofSeconds(properties.timeoutSeconds()));
         var client = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com")
                 .defaultHeader("x-goog-api-key", apiKey).requestFactory(factory).build();
-        return new GeminiEmbeddingModel(client);
+        return new GeminiEmbeddingModel(client,status);
     }
 
     @Bean
@@ -49,15 +60,15 @@ public class SearchConfiguration {
         if (model == null) {
             return null;
         }
-        return MariaDBVectorStore.builder(jdbc, model).vectorTableName(VECTOR_TABLE).dimensions(768)
+        return MariaDBVectorStore.builder(jdbc, model)
+                .vectorTableName(VECTOR_TABLE).dimensions(768)
                 .distanceType(MariaDBVectorStore.MariaDBDistanceType.COSINE)
                 .initializeSchema(false).schemaValidation(false).build();
     }
-
     @ConfigurationProperties("app.search.semantic")
     public record Properties(
             @DefaultValue("false") boolean enabled,
-            @DefaultValue("0.675") double minSimilarity,
+            @DefaultValue("0.45") double minSimilarity,
             @DefaultValue("15") int timeoutSeconds) {
         public Properties {
             if (minSimilarity < 0 || minSimilarity > 1 || !Double.isFinite(minSimilarity)

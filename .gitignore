@@ -9,6 +9,8 @@
 !/TRACKING_VERIFICATION.md
 !/backend/
 !/frontend/
+!/docs/
+!/Document_AI.md
 
 # Cấu hình riêng, cache, output build và công cụ IDE.
 **/.idea/

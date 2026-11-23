@@ -28,8 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.config.import=", "spring.datasource.url=jdbc:h2:mem:ecobook_search_test;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
-        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=true",
-        "app.search.semantic.initial-delay-ms=3600000"})
+        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=true"})
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = CommerceApiTest.TestDatabaseGuard.class)
 class SemanticSearchApiTest {
@@ -52,7 +51,7 @@ class SemanticSearchApiTest {
         categories.save(category);
         first = save("Java cơ bản", category, 100000, 5, "ACTIVE");
         second = save("SQL thực hành", category, 200000, 0, "ACTIVE");
-        when(index.state()).thenReturn(new SearchIndexService.State("READY", 2));
+        doReturn(2).when(index).countVectors();
         when(store.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
                 .thenReturn(List.of(document(first.id, 0.8), document(second.id, 0.9)));
     }
@@ -122,7 +121,7 @@ class SemanticSearchApiTest {
         IntStream.range(0, 20).forEach(i -> documents.add(document(100000 + i, 0.99)));
         documents.add(document(first.id, 0.8));
         documents.add(document(first.id, 0.7));
-        when(index.state()).thenReturn(new SearchIndexService.State("READY", 22));
+        when(index.countVectors()).thenReturn(22);
         when(store.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class))).thenReturn(documents);
         mvc.perform(get("/api/books").param("mode", "semantic").param("q", "học từ đầu")
                         .param("maxPrice", "150000").param("inStock", "true").param("sort", "invalid")
@@ -154,10 +153,10 @@ class SemanticSearchApiTest {
 
     @Test
     void errorsNeverSilentlyReturnKeywordResults() throws Exception {
-        when(index.state()).thenReturn(new SearchIndexService.State("INDEXING", 0));
+        when(index.countVectors()).thenThrow(new IllegalStateException("database unavailable"));
         mvc.perform(get("/api/books").param("mode", "semantic").param("q", "Java"))
-                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SEMANTIC_INDEXING"));
-        when(index.state()).thenReturn(new SearchIndexService.State("READY", 2));
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SEMANTIC_UNAVAILABLE"));
+        doReturn(2).when(index).countVectors();
         when(store.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
                 .thenThrow(new IllegalStateException("provider secret must not leak"));
         mvc.perform(get("/api/books").param("mode", "semantic").param("q", "Java"))
@@ -183,7 +182,7 @@ class SemanticSearchApiTest {
             var book = save("Sách " + i, category, 100000, 1, "ACTIVE");
             documents.add(document(book.id, 0.9));
         }
-        when(index.state()).thenReturn(new SearchIndexService.State("READY", 27));
+        when(index.countVectors()).thenReturn(27);
         when(store.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class))).thenReturn(documents);
         mvc.perform(get("/api/books").param("mode", "semantic").param("q", "sách hay"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(20))

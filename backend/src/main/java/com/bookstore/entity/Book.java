@@ -16,6 +16,9 @@ public class Book {
     @Column(length = 500)
     public String title;
 
+    @Column(length = 500)
+    public String slug;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     public Category category;
