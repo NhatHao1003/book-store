@@ -1,4 +1,4 @@
-import { Route, Routes, Link } from 'react-router-dom';
+import { Route, Routes, Link, Outlet, Navigate } from 'react-router-dom';
 import { CartProvider } from './hooks/useCart';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
@@ -15,6 +15,16 @@ import ChatWidget from './features/chat/ChatWidget';
 import AdminRoute from './features/tracking/AdminRoute';
 import AnalyticsPage from './features/tracking/AnalyticsPage';
 
+import AdminLayout from './features/admin/AdminLayout';
+import BooksPage from './features/admin/BooksPage';
+import AccountsPage from './features/admin/AccountsPage';
+import OrdersPage from './features/admin/OrdersPage';
+import AiPage from './features/admin/AiPage';
+
+function StorefrontLayout() {
+  return <><Header /><CartStatus /><div id="main-content"><Outlet /></div><Footer /><ChatWidget /></>;
+}
+
 export default function App() {
   return (
     <CartProvider>
@@ -26,11 +36,16 @@ export default function App() {
       >
         Chuyển đến nội dung
       </a>
-      <Header />
-      <CartStatus />
-      <div id="main-content">
         <Routes>
-          <Route path="/admin/analytics" element={<AdminRoute><AnalyticsPage /></AdminRoute>} />
+          <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
+            <Route index element={<Navigate to="books" replace />} />
+            <Route path="books" element={<BooksPage />} />
+            <Route path="accounts" element={<AccountsPage />} />
+            <Route path="orders" element={<OrdersPage />} />
+            <Route path="ai" element={<AiPage />} />
+            <Route path="analytics" element={<AnalyticsPage />} />
+          </Route>
+          <Route element={<StorefrontLayout />}>
           <Route
             path="/"
             element={<HomePage />}
@@ -78,10 +93,8 @@ export default function App() {
               </main>
             }
           />
+          </Route>
         </Routes>
-      </div>
-      <Footer />
-      <ChatWidget />
     </CartProvider>
   );
 }

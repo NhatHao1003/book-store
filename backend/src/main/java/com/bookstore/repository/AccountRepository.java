@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.*;
 
 import java.util.Optional;
 
-public interface AccountRepository extends JpaRepository<Account, Long> {
+public interface AccountRepository extends JpaRepository<Account, Long>, JpaSpecificationExecutor<Account> {
     Optional<Account> findByEmail(String email);
 
     boolean existsByEmail(String email);

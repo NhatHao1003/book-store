@@ -263,7 +263,7 @@ export default function Header() {
             <a href="/#catalog">Sách mới phát hành</a>
             <NavLink to="/cart">Giỏ hàng</NavLink>
             <NavLink to="/checkout">Thanh toán</NavLink>
-            {user?.role === 'ADMIN' && <Link to="/admin/analytics">Thống kê hành vi</Link>}
+            {user?.role === 'ADMIN' && <Link to="/admin/books">Quản trị cửa hàng</Link>}
             {user ? (
               <button
                 className="auth-nav"

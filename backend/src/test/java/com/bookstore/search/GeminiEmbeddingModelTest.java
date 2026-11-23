@@ -35,7 +35,7 @@ class GeminiEmbeddingModelTest {
                 org.mockito.ArgumentMatchers.any(org.springframework.jdbc.core.RowMapper.class),
                 org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(List.of());
         var store = org.springframework.ai.vectorstore.mariadb.MariaDBVectorStore.builder(jdbc,
-                        new GeminiEmbeddingModel(builder.build()))
+                        new GeminiEmbeddingModel(builder.build(),new com.bookstore.ai.AiStatusService()))
                 .vectorTableName(SearchConfiguration.VECTOR_TABLE).dimensions(768)
                 .initializeSchema(false).schemaValidation(false).build();
         store.add(List.of(Document.builder().id(java.util.UUID.randomUUID().toString()).text("Sách Java")
@@ -50,7 +50,7 @@ class GeminiEmbeddingModelTest {
         var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com")
                 .defaultHeader("x-goog-api-key", "test-key");
         var server = MockRestServiceServer.bindTo(builder).build();
-        var model = new GeminiEmbeddingModel(builder.build());
+        var model = new GeminiEmbeddingModel(builder.build(),new com.bookstore.ai.AiStatusService());
         float[] vector = new float[768];
         vector[0] = 3;
         vector[1] = 4;
@@ -82,7 +82,7 @@ class GeminiEmbeddingModelTest {
     void rejectsWrongNumberOrDimensionsOfProviderVectors() {
         var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
         var server = MockRestServiceServer.bindTo(builder).build();
-        var model = new GeminiEmbeddingModel(builder.build());
+        var model = new GeminiEmbeddingModel(builder.build(),new com.bookstore.ai.AiStatusService());
         server.expect(anything()).andRespond(withSuccess("{\"embeddings\":[]}", MediaType.APPLICATION_JSON));
         server.expect(anything()).andRespond(withSuccess("{\"embeddings\":[{\"values\":[1]}]}", MediaType.APPLICATION_JSON));
         assertThrows(IllegalStateException.class, () -> model.embed("query"));

@@ -35,7 +35,7 @@ Tài liệu [Tracking.md](Tracking.md) mô tả thống kê riêng. Chat phải 
 
 Search hiện tại là hai mode độc lập, không RRF/tự fallback. Nội dung embedding đã khôi phục đủ tên/tác giả/thể loại/NXB/mô tả theo yêu cầu mới nhất. Chat dùng lại search, không tạo lại chỉ mục hoặc viết một pipeline embedding mới.
 
-Search có thể báo `SEMANTIC_DISABLED`, `SEMANTIC_INDEXING`, `SEMANTIC_UNAVAILABLE`. API key embedding hợp lệ không đồng nghĩa tài khoản chắc chắn dùng được chat model đã chọn. Chất lượng search ảnh hưởng trực tiếp đến sách chat có thể đề xuất.
+Search có thể báo `SEMANTIC_DISABLED` hoặc `SEMANTIC_UNAVAILABLE`; không còn chờ `SEMANTIC_INDEXING` sau startup. Vector cập nhật theo thao tác sách và đồng bộ lại ở `/admin/ai`, xem [luồng hiện tại](backend/SEMANTIC_SEARCH.md). API key embedding hợp lệ không đồng nghĩa tài khoản chắc chắn dùng được chat model đã chọn. Chất lượng search ảnh hưởng trực tiếp đến sách chat có thể đề xuất.
 
 ## 3. Kiến thức cần hiểu trước khi code
 
@@ -260,7 +260,7 @@ Timeout provider khoảng 15 giây cho mỗi lần gọi, retry tự động t�
 2. Viết searchBooks bằng SemanticQuery(q, filters, 5); maxPrice nullable, inStock=true.
 3. Viết getBookDetail, giới hạn mô tả gửi model và tập ID thu thập trong request.
 4. Thêm bộ đếm tối đa 3 tool call và test vượt giới hạn thật sự dừng vòng gọi.
-5. Unit test tool bằng service mock: không có sách, sách ẩn, giá không hợp lệ, semantic INDEXING/UNAVAILABLE.
+5. Unit test tool bằng service mock: không có sách, sách ẩn, giá không hợp lệ, semantic DISABLED/UNAVAILABLE.
 
 **Đạt khi:** tool chỉ trả sách thật, không sử dụng HTTP gọi lại chính backend, không truy cập dữ liệu ngoài catalog.
 

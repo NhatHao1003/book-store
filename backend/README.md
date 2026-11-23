@@ -41,7 +41,7 @@ Mọi request ghi phải có `X-Requested-With: XMLHttpRequest`; frontend tự g
 
 Mã seed `ECO10`: giảm 10%, tối đa 30.000₫ từ 150.000₫; `SACH20K`: giảm 20.000₫ từ 200.000₫. `HETHAN` và `HETLUOT` để kiểm tra lỗi. Ngày hiệu lực tính theo thời điểm chạy seed. `flash_sales` được giữ từ dữ liệu gốc nhưng chưa áp giá flash theo thời gian; API dùng `books.price` làm giá bán chính thức.
 
-Đã bổ sung tìm kiếm ngữ nghĩa catalog bằng Spring AI/Gemini theo phần dưới. Chưa triển khai chatbot, email/SMTP, quản trị, hủy đơn, lịch sử phân trang, đánh giá mới hoặc VNPay. Chưa có triển khai nhiều instance/session phân tán.
+Đã có chatbot, tìm kiếm ngữ nghĩa và khu vực Admin cho sách, tài khoản, đơn hàng, thông tin AI và analytics. Xem [hướng dẫn Admin](ADMIN_GUIDE.md) và [luồng ngữ nghĩa](SEMANTIC_SEARCH.md). Chưa có email/SMTP, thanh toán online, quản lý đổi quyền hoặc nhiều instance/session phân tán.
 
 ## Tìm kiếm: hai chế độ độc lập
 
@@ -64,7 +64,7 @@ app.search.semantic.api-key=YOUR_GEMINI_API_KEY
 
 Không đặt key thật trong annotation Java, application.yml được commit, frontend hoặc log. Có thể dùng GEMINI_API_KEY/SEMANTIC_SEARCH_ENABLED qua môi trường thay thế; application.yml ánh xạ vào cùng thuộc tính. .env.example chỉ là mẫu, không tự nạp.
 4. Dùng ngưỡng chung 0.45 cho tìm kiếm semantic và chatbot. application.yml đặt trực tiếp min-similarity: 0.45; nếu cấu hình trong backend/application.properties hoặc backend/.env, dùng app.search.semantic.min-similarity=0.45. Bỏ biến SEMANTIC_MIN_SIMILARITY cũ vì application.yml không còn ánh xạ biến này. Nội dung embedding gồm đủ năm trường; số đo 30 câu của phương án chỉ tên/mô tả là lịch sử, không đại diện cho chất lượng của payload hiện tại.
-5. Restart backend. Job sau khoảng 5 giây lập chỉ mục, rồi mỗi 60 giây cập nhật theo hash, lô 16 sách. Trong thời gian chuẩn bị, semantic trả SEMANTIC_INDEXING; keyword vẫn hoạt động.
+5. Restart để nạp cấu hình, sau đó Admin mở `/admin/ai` và bấm **Đồng bộ lại** nếu thiếu/cũ/dư vector. Không quét danh mục lúc khởi động hoặc chạy lịch đồng bộ. Thêm/sửa/ngừng bán sách qua Admin tự yêu cầu cập nhật vector sau commit.
 
 Không có key hoặc semantic tắt vẫn khởi động được, không đòi bảng vector. Nếu đã có key nhưng chưa chạy V2 thì semantic báo UNAVAILABLE; kiểm tra bảng/quyền DB trước khi thử lại. Không ghi key thật vào tài liệu hoặc gửi nguyên lỗi provider cho client.
 
@@ -91,7 +91,7 @@ Trong catalog đồ án, query vector lấy topK bằng tổng số document tro
 
 Keyword giữ items/page/size/totalItems/totalPages/search; semantic chỉ items/limit/search. items luôn BookResponse từ database. Query keyword rỗng duyệt catalog; semantic q rỗng hoặc quá 500 ký tự trả 400. mode/filter/sort/page không hợp lệ trả 400; semantic bỏ qua sort/page/size có giá trị bind được.
 
-Semantic tắt/thiếu key trả 503 SEMANTIC_DISABLED; chỉ mục đang chuẩn bị trả SEMANTIC_INDEXING; API/vector lỗi trả SEMANTIC_UNAVAILABLE. Trả ProblemDetail tiếng Việt, không tự fallback. Semantic query thành công không có sách vẫn là 200, mode semantic, items rỗng.
+Semantic tắt/thiếu key trả 503 SEMANTIC_DISABLED; API/vector lỗi trả SEMANTIC_UNAVAILABLE. Bảng vector rỗng trả items rỗng, không chờ INDEXING. Lỗi cập nhật một sách không khóa tìm kiếm trên các vector đang có. Trả ProblemDetail tiếng Việt, không tự fallback.
 
 Website không tự tách giá trong câu văn thành filter. Muốn giá chính xác dùng minPrice/maxPrice. Giới hạn 20 chỉ là số sách hiển thị, không phải giới hạn catalog/index.
 
@@ -109,7 +109,7 @@ Nếu import trong source đúng nhưng javap của target/classes/SearchService
 
 ### Khôi phục phạm vi tìm kiếm theo yêu cầu mới
 
-Cả keyword và nội dung embedding dùng đủ tên sách, tên tác giả, thể loại, nhà xuất bản và mô tả. Keyword là điều kiện OR trên năm trường, kết hợp AND với bộ lọc ACTIVE/giá/kho/thể loại đang chọn. Giữ ngưỡng semantic 0.675; không thêm ánh xạ từ khóa hoặc tự chuyển mode. Restart backend để job đồng bộ lại vector theo hash, không reset/migration. Do payload đã đổi, báo cáo đo chỉ tên/mô tả trước đó là lịch sử; chưa đo lại chất lượng Gemini của payload đầy đủ trong lần này.
+Cả keyword và nội dung embedding dùng đủ tên sách, tên tác giả, thể loại, nhà xuất bản và mô tả. Keyword là điều kiện OR trên năm trường, kết hợp AND với bộ lọc ACTIVE/giá/kho/thể loại đang chọn. Ngưỡng mặc định YAML là 0.45; không thêm ánh xạ từ khóa hoặc tự chuyển mode. Khi thay payload embedding hoặc ghi SQL trực tiếp, Admin dùng `/admin/ai` để kiểm tra/đồng bộ theo hash. Không reset database. Chưa đo lại chất lượng Gemini của payload đầy đủ trong lần này.
 ## User tracking
 
 Hướng dẫn cài migration, bật tính năng, đọc code và demo: [USER_TRACKING_GUIDE.md](../USER_TRACKING_GUIDE.md).

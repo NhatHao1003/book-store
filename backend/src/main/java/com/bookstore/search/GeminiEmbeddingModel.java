@@ -10,15 +10,18 @@ import org.springframework.web.client.RestClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.bookstore.ai.AiStatusService;
 
 /** Spring AI quản lý Document/VectorStore; adapter này yêu cầu Google tạo vector. */
 //chuyển vb thành vector
 public final class GeminiEmbeddingModel implements EmbeddingModel {
-    private static final String MODEL = "models/gemini-embedding-001";
+    public static final String MODEL = "models/gemini-embedding-001";
     private final RestClient client;
+    private final AiStatusService status;
 
-    public GeminiEmbeddingModel(RestClient client) {
+    public GeminiEmbeddingModel(RestClient client,AiStatusService status) {
         this.client = client;
+        this.status=status;
     }
 
     @Override
@@ -48,18 +51,29 @@ public final class GeminiEmbeddingModel implements EmbeddingModel {
             return new EmbeddingResponse(List.of());
         }
         var requests = texts.stream().map(text -> Map.of(
-                "model", MODEL, "content", Map.of("parts", List.of(Map.of("text", text))),
-                "taskType", taskType, "outputDimensionality", 768)).toList();
-        var result = client.post().uri("/v1beta/" + MODEL + ":batchEmbedContents")
-                .body(Map.of("requests", requests)).retrieve().body(BatchResponse.class);
-        if (result == null || result.embeddings() == null || result.embeddings().size() != texts.size()) {
-            throw new IllegalStateException("Gemini không trả đủ vector.");
+                "model", MODEL,
+                "content",
+                Map.of("parts",
+                        List.of(Map.of("text", text))),
+                "taskType",
+                taskType, "outputDimensionality",
+                768)).toList();
+        try {
+            var result = client.post().uri("/v1beta/" + MODEL + ":batchEmbedContents")
+                    .body(Map.of("requests", requests)).retrieve().body(BatchResponse.class);
+            if (result == null || result.embeddings() == null || result.embeddings().size() != texts.size()) {
+                throw new IllegalStateException("Gemini không trả đủ vector.");
+            }
+            var embeddings = new ArrayList<Embedding>();
+            for (int i = 0; i < result.embeddings().size(); i++) {
+                embeddings.add(new Embedding(normalize(result.embeddings().get(i).values()), i));
+            }
+            status.success("EMBEDDING");
+            return new EmbeddingResponse(embeddings);
+        } catch (RuntimeException e) {
+            status.failure("EMBEDDING", "EMBEDDING_UNAVAILABLE");
+            throw e;
         }
-        var embeddings = new ArrayList<Embedding>();
-        for (int i = 0; i < result.embeddings().size(); i++) {
-            embeddings.add(new Embedding(normalize(result.embeddings().get(i).values()), i));
-        }
-        return new EmbeddingResponse(embeddings);
     }
 
     private float[] normalize(float[] vector) {

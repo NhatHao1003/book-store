@@ -9,6 +9,6 @@ export default function AdminRoute({ children }: { children: ReactNode }) {
   if (!user) return <main className="container inner-page" role="status">
     {bootstrapError ? <><p role="alert">Không tải được tài khoản. Hãy kiểm tra backend.</p><button className="button" onClick={() => window.location.reload()}>Thử lại</button></> : 'Đang kiểm tra tài khoản…'}
   </main>;
-  if (user.role !== 'ADMIN') return <main className="container inner-page"><h1>Không có quyền truy cập</h1><p role="alert">Trang thống kê chỉ dành cho Admin.</p></main>;
+  if (user.role !== 'ADMIN') return <main className="container inner-page"><h1>Không có quyền truy cập</h1><p role="alert">Khu vực quản trị chỉ dành cho Admin.</p></main>;
   return children;
 }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.*;
 class SearchConfigurationTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withUserConfiguration(SearchConfiguration.class)
+            .withBean(com.bookstore.ai.AiStatusService.class)
             .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class));
 
     @Test

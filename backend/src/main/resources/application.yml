@@ -1,6 +1,9 @@
 spring:
   application:
     name: ecobook
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   config:
     import:
       - optional:file:./.env[.properties]
@@ -37,7 +40,6 @@ app:
       enabled: ${SEMANTIC_SEARCH_ENABLED:false}
       api-key: ${GEMINI_API_KEY:}
       min-similarity: 0.45
-      refresh-ms: 60000
       timeout-seconds: 15
   ai:
     chat:
