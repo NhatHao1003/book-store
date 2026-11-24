@@ -35,7 +35,7 @@ vi.mock('../../hooks/useCatalog', () => ({
 vi.mock('../../api/axiosClient', () => ({ apiError: () => 'Lỗi kết nối' }));
 vi.mock('../../components/book/BookCard', () => ({ default: () => null }));
 vi.mock('../../features/recommendations/ForYouSection', () => ({
-  default: () => <section aria-labelledby="for-you-title"><h2 id="for-you-title">Dành cho bạn</h2></section>,
+  default: () => <section aria-labelledby="for-you-title"><h2 id="for-you-title">Gợi ý cho bạn</h2></section>,
 }));
 
 function Location() {

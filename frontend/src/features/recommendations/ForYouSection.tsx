@@ -44,8 +44,9 @@ export default function ForYouSection() {
     >
       <div className="section-heading">
         <div>
-          <span className="eyebrow">GỢI Ý RIÊNG CHO BẠN</span>
-          <h2 id="for-you-title">Dành cho bạn</h2>
+          <h2 id="for-you-title" className="for-you-title">
+            Gợi ý cho bạn
+          </h2>
           <p>
             {recommendation.data?.mode === 'PERSONALIZED'
               ? 'Dựa trên thể loại yêu thích và sách bạn đã quan tâm.'
