@@ -7,9 +7,18 @@ import { useCart } from '../../hooks/useCart';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from './BookCover';
 
-export default function BookCard({ book }: { book: Book }) {
+export default function BookCard({
+  book,
+  trackingSource,
+}: {
+  book: Book;
+  trackingSource?: 'CATALOG' | 'SEARCH' | 'CHAT';
+}) {
   const [params] = useSearchParams();
-  const trackingState = { trackingSource: params.get('q')?.trim() ? 'SEARCH' : 'CATALOG' };
+  const trackingState = {
+    trackingSource:
+      trackingSource ?? (params.get('q')?.trim() ? 'SEARCH' : 'CATALOG'),
+  };
   const { add, items, busy } = useCart();
   const [added, setAdded] = useState(false);
   const full =

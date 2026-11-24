@@ -56,6 +56,8 @@ Header chính và thanh điều hướng được ghim khi cuộn. Gửi form t�
 
 Header dùng bố cục compact: logo nhỏ, ẩn tagline/nhãn giỏ phụ, padding thấp và nav một hàng có thể cuộn ngang. Chữ input giữ 16px, control cao tối thiểu 44px. Style compact được scope `.site-header` để logo footer giữ nguyên.
 
+Home có khung “Dành cho bạn” bên dưới toàn bộ danh mục/kết quả và phân trang, trước reading banner. Module tại `src/features/recommendations` có query key/API riêng, lưu tối đa ba thể loại trong localStorage theo scope guest/tài khoản và dùng lại BookCard; khung không nhận bộ lọc URL. Logout thành công hủy và xóa riêng cache gợi ý. Xem [hướng dẫn gợi ý](../docs/RECOMMENDATIONS_GUIDE.md).
+
 Mã seed ECO10 giảm 10% (tối đa 30.000₫) từ 150.000₫; SACH20K giảm 20.000₫ từ 200.000₫. Mọi validation/promotion/tổng tiền chính thức được thực hiện tại server, không mã hóa ưu đãi trong UI.
 
 ~~~powershell

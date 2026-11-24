@@ -19,6 +19,7 @@ import { useCategories, useBooks } from '../../hooks/useCatalog';
 import { apiError } from '../../api/axiosClient';
 import BookCover from '../../components/book/BookCover';
 import BookCard from '../../components/book/BookCard';
+import ForYouSection from '../../features/recommendations/ForYouSection';
 
 const categoryIcons = [
   BookOpen,
@@ -354,6 +355,7 @@ export default function HomePage() {
           </div>
         )}
       </section>
+      <ForYouSection />
       <section className="reading-banner">
         <span className="banner-icon">
           <BookOpen size={48} />

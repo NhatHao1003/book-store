@@ -67,6 +67,33 @@
     @apply mobile:tw-px-5 mobile:tw-py-6;
   }
 
+  .for-you-section {
+    @apply tw-mt-8 tw-p-6;
+  }
+
+  .for-you-preferences {
+    @apply tw-mb-6 tw-rounded-xl tw-bg-[#f7faf8] tw-p-4;
+  }
+
+  .for-you-category-list {
+    @apply tw-flex tw-flex-wrap tw-gap-x-5 tw-gap-y-3 tw-mt-3;
+  }
+
+  .for-you-actions {
+    @apply tw-flex tw-flex-wrap tw-gap-2 tw-mt-4;
+  }
+
+  .for-you-grid {
+    @apply tw-grid tw-grid-cols-[repeat(5,_minmax(0,_1fr))] tw-gap-4;
+    @apply below-xl:tw-grid-cols-[repeat(4,_minmax(0,_1fr))];
+    @apply below-lg:tw-grid-cols-[repeat(3,_minmax(0,_1fr))];
+    @apply below-md:tw-grid-cols-[repeat(2,_minmax(0,_1fr))];
+  }
+
+  .for-you-reason {
+    @apply tw-mx-2 tw-mt-0 tw-text-xs tw-text-muted;
+  }
+
   .success-panel {
     @apply tw-max-w-[720px] tw-text-center tw-mx-auto tw-my-0 tw-px-[55px];
     @apply tw-py-[45px];
