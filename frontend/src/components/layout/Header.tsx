@@ -264,6 +264,7 @@ export default function Header() {
             <NavLink to="/cart">Giỏ hàng</NavLink>
             <NavLink to="/checkout">Thanh toán</NavLink>
             {user?.role === 'ADMIN' && <Link to="/admin/analytics">Thống kê hành vi</Link>}
+            {user?.role === 'ADMIN' && <Link to="/admin/reviews">Kiểm duyệt đánh giá</Link>}
             {user ? (
               <button
                 className="auth-nav"

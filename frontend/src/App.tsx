@@ -11,8 +11,10 @@ import AuthPage from './pages/public/AuthPage';
 import AuthBootstrap from './components/common/AuthBootstrap';
 import CartStatus from './components/common/CartStatus';
 import RouteScroll from './components/common/RouteScroll';
+import ChatWidget from './features/chat/ChatWidget';
 import AdminRoute from './features/tracking/AdminRoute';
 import AnalyticsPage from './features/tracking/AnalyticsPage';
+import AdminReviewsPage from './features/reviews/AdminReviewsPage';
 
 export default function App() {
   return (
@@ -30,6 +32,7 @@ export default function App() {
       <div id="main-content">
         <Routes>
           <Route path="/admin/analytics" element={<AdminRoute><AnalyticsPage /></AdminRoute>} />
+          <Route path="/admin/reviews" element={<AdminRoute><AdminReviewsPage /></AdminRoute>} />
           <Route
             path="/"
             element={<HomePage />}
@@ -80,6 +83,7 @@ export default function App() {
         </Routes>
       </div>
       <Footer />
+      <ChatWidget />
     </CartProvider>
   );
 }

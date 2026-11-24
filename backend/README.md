@@ -5,9 +5,9 @@ Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API d�
 ## Khởi động
 
 1. Dùng database MariaDB 11.8.9 `ecobook_db` đã được khởi tạo. [database.sql](database.sql) hiện gồm schema nghiệp vụ, 84 sách mẫu và bảng `book_search_vectors` rỗng. Chỉ dùng khi chuẩn bị database mới có thể xóa dữ liệu: **đây là script reset**, gồm đơn/tài khoản và vector nếu đã tồn tại. Không chạy lại khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này.
-2. Đặt DB_URL, DB_USERNAME, DB_PASSWORD và JWT_SECRET (ngẫu nhiên ít nhất 32 byte) qua môi trường hoặc application.properties local được ignore. Xem .env.example cho tên biến; Spring Boot không tự nạp .env. Giữ cấu hình DB/JWT đang dùng.
-3. Chạy từ thư mục `backend`: `mvn spring-boot:run`, hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1` (tìm Maven trong PATH/IntelliJ).
-4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` sang `localhost:8081`. Dùng nhất quán một hostname frontend để giữ cookie phiên.
+2. Sao chép `.env.example` thành `.env` trong `backend`, điền `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và `JWT_SECRET` (ngẫu nhiên ít nhất 32 byte). `application.yml` nạp `.env` khi chạy từ thư mục `backend`; không cần plugin IntelliJ. Dùng cú pháp Java properties: không bọc giá trị bằng dấu nháy, viết `\\` cho một dấu `\`. Có thể ghi đè bằng environment hoặc `application.properties` local được ignore. Giữ cấu hình DB/JWT đang dùng; không có khóa JWT mặc định dùng chung.
+3. Trước khi khởi động backend mới, chạy migration bổ sung V3 tracking và [V4 review](src/main/resources/db/migration/V4__book_reviews.sql) trên DB đã chọn; không dùng database.sql reset. V4 giữ review cũ và tính lại rating/count từ review thực tế, không tạo bảng backup rating riêng. Dữ liệu 25 đánh giá cho 10 sách có ở [book_reviews_demo.sql](src/main/resources/db/seed/book_reviews_demo.sql), chạy riêng sau V4 nếu cần demo. Xem [hướng dẫn đánh giá sách](../BOOK_REVIEWS_GUIDE.md). Sau đó chạy từ thư mục `backend`: `mvn spring-boot:run`, hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1` (tìm Maven trong PATH/IntelliJ).
+4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` và `/files` sang `localhost:8082`. Dùng nhất quán một hostname frontend để giữ cookie phiên. Nếu đổi cổng backend, đặt `API_PROXY_TARGET=http://localhost:PORT_MOI` cho Vite.
 
 Backend mặc định kết nối `localhost:3306/ecobook_db`, không tạo/chỉnh schema (`ddl-auto=validate`, SQL init off). Env có thể thay đổi: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (tối thiểu 32 byte), `PORT`, `FRONTEND_ORIGINS`, `COOKIE_SECURE`.
 
@@ -22,6 +22,12 @@ Seed có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 2 t�
 | GET | `/api/books?mode=keyword&q=&sort=newest&page=0&size=15` | Tìm tên/tác giả/thể loại/NXB/mô tả, phân trang SQL; categoryId/minPrice/maxPrice/inStock |
 | GET | `/api/books?mode=semantic&q=nhu+cầu` | Tìm Gemini vector, lọc catalog, tối đa 20 sách; không phân trang |
 | GET | `/api/books/{id}` | Chi tiết sách ACTIVE |
+| GET | `/api/books/{id}/reviews` | Public, review hiển thị và tổng hợp sao/phân trang |
+| GET | `/api/books/{id}/reviews/me` | Đăng nhập, review của chính mình, 204 nếu chưa có |
+| POST | `/api/books/{id}/reviews` | Đăng nhập; rating 1–5 và comment, không bắt buộc mua |
+| PUT/DELETE | `/api/books/{id}/reviews/me` | Sửa/xóa review của chính mình; sửa cần version |
+| GET | `/api/admin/reviews` | ADMIN, danh sách kiểm duyệt |
+| PUT | `/api/admin/reviews/{id}/moderation` | ADMIN; status, reason, version |
 | POST | `/api/auth/register` | fullName/email/phone/password/confirmPassword → JWT + user CUSTOMER |
 | POST | `/api/auth/login` | email/password → JWT + user |
 | GET | `/api/auth/me` | Bearer JWT, không trả hash |
@@ -41,11 +47,11 @@ Mọi request ghi phải có `X-Requested-With: XMLHttpRequest`; frontend tự g
 
 Mã seed `ECO10`: giảm 10%, tối đa 30.000₫ từ 150.000₫; `SACH20K`: giảm 20.000₫ từ 200.000₫. `HETHAN` và `HETLUOT` để kiểm tra lỗi. Ngày hiệu lực tính theo thời điểm chạy seed. `flash_sales` được giữ từ dữ liệu gốc nhưng chưa áp giá flash theo thời gian; API dùng `books.price` làm giá bán chính thức.
 
-Đã bổ sung tìm kiếm ngữ nghĩa catalog bằng Spring AI/Gemini theo phần dưới. Chưa triển khai chatbot, email/SMTP, quản trị, hủy đơn, lịch sử phân trang, đánh giá mới hoặc VNPay. Chưa có triển khai nhiều instance/session phân tán.
+Đã có chatbot AI, tracking/dashboard hành vi và đánh giá sách/kiểm duyệt. Xem [AIChat.md](../AIChat.md), [Tracking.md](../Tracking.md), [BOOK_REVIEWS_GUIDE.md](../BOOK_REVIEWS_GUIDE.md). Chưa triển khai email/SMTP, quản trị đơn hoàn chỉnh, hủy đơn, lịch sử đơn phân trang hoặc VNPay. Chưa có triển khai nhiều instance/session phân tán.
 
 ## Tìm kiếm: hai chế độ độc lập
 
-Theo [plan](../PlanSemanticSearch_Tracking_AIChat.md), chỉ triển khai phần search. Không có chatbot, tracking hoặc dashboard trong thay đổi này.
+Phần dưới ghi lại đợt triển khai search theo [plan](../PlanSemanticSearch_Tracking_AIChat.md). Các phần chatbot/tracking/review được mô tả trong tài liệu riêng ở trên.
 
 - keyword: tìm tên/tác giả/thể loại/NXB/mô tả bằng SQL, cùng bộ lọc, sort và phân trang. Mặc định mode=keyword, size=15. Không gọi AI, kể cả không có kết quả.
 - semantic: dùng gemini-embedding-001, 768 chiều, cosine trong MariaDB. Trả tối đa 20 sách theo similarity, không page/totalItems/totalPages. Không kết hợp RRF hoặc tự chuyển keyword.

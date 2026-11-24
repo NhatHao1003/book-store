@@ -43,6 +43,9 @@ public class Book {
     @Column(name = "rating_average", precision = 3, scale = 2)
     public BigDecimal rating;
 
+    @Column(name = "review_count", nullable = false)
+    public int reviewCount;
+
     @Column(name = "cover_image", columnDefinition = "text")
     public String coverUrl;
 

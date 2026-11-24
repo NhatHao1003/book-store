@@ -1,5 +1,40 @@
 # Kiểm chứng user tracking
 
+## Cập nhật 23/11/2026 — chat và trọng số
+
+Đã nối CHAT_MESSAGE từ ChatService và RECOMMENDATION_CLICK từ link sách trong ChatWidget; có chính sách trọng số v1 và bảng điểm dashboard. Đợt này không thêm migration, không chạy DDL hoặc ghi dữ liệu trên MariaDB của nhóm.
+
+### Kiểm tra backend
+
+22/22 test pass, không lỗi/skip, dùng JDK 21 và Maven đi kèm IntelliJ:
+
+| Bộ test | Kết quả | Nội dung |
+|---|---|---|
+| ChatTrackingTest | 5 pass | Identity server, không phát search từ tool, provider lỗi vẫn tính tin tiếp nhận, quota/busy không đếm, disabled và lỗi tracking không chặn chat |
+| ChatControllerTest | 4 pass | Header bắt buộc, message trắng/quá dài bị chặn, response hợp lệ |
+| TrackingApiTest | 7 pass | Regression API/aggregate/quota/retention, click CHAT deduplicate, trọng số đủ sáu loại và khoảng ngày rỗng |
+| TrackingServiceTest | 2 pass | Disabled không ghi; DB lỗi rollback transaction riêng |
+| CommerceApiTest | 4 pass | Regression checkout, retry idempotent và rollback |
+
+Fixture trọng số: mỗi event có 1 lượt → 22 điểm; thêm một ORDER_CREATED trong kỳ → 32 điểm; event ngoài kỳ bị loại; kỳ không có dữ liệu → 0. Các số đếm gốc vẫn đúng.
+
+Lệnh Maven dùng `-Dtest=ChatTrackingTest,ChatControllerTest,TrackingApiTest,TrackingServiceTest,CommerceApiTest`. Lần đầu gặp lỗi Windows pipe khi Mockito tự attach agent, đã dừng và chạy lại với `-DargLine=-javaagent:C:/Users/ASUS/.m2/repository/net/bytebuddy/byte-buddy-agent/1.17.8/byte-buddy-agent-1.17.8.jar`; lần chạy lại BUILD SUCCESS. Không đổi cấu hình Java hệ thống hoặc pom.xml. Log ở `backend/target/tracking-chat-verification.log`.
+
+### Kiểm tra frontend
+
+- 14/14 test pass trong BookCardTracking, AnalyticsPage, trackEvent và BookDetailPage.
+- Kiểm tra click ảnh/tên, UUID mới theo thao tác, nguồn CHAT khi vào chi tiết, click chuột giữa, không tính chuột phải/thêm giỏ/catalog thành recommendation, hiển thị trọng số và hồi quy lượt xem/refetch.
+- `npm run build` pass, bao gồm TypeScript. Có cảnh báo chunk JS lớn và annotation từ Zod; không làm build thất bại.
+- Không chạy lại toàn bộ suite frontend; các lỗi HomePage được ghi trong kết quả lịch sử bên dưới không được xem là đã sửa.
+
+### Giới hạn kiểm chứng
+
+Chưa demo end-to-end bằng trình duyệt với chatbot Gemini thật và database MariaDB của nhóm. H2/mock không chứng minh chất lượng câu trả lời AI, vận chuyển cookie trên môi trường triển khai hoặc tương thích mọi hành vi MariaDB. Tracking mặc định tắt; phải có bảng V3 và bật TRACKING_ENABLED theo hướng dẫn trước khi xem dữ liệu thật.
+
+Kế hoạch review/rating ở [BookReviews.md](BookReviews.md) mới là tài liệu, chưa triển khai API/UI hoặc migration đánh giá sách.
+
+## Kết quả lịch sử 13/11/2026
+
 Ngày: 13/11/2026 (Asia/Bangkok).
 
 ## Kết quả đã chạy

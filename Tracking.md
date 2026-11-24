@@ -2,6 +2,8 @@
 
 Ngày lập: 12/11/2026. Đây là kế hoạch kiến thức, luồng hoạt động và các bước triển khai cho đồ án. Đọc cùng [AIChat.md](AIChat.md) khi nối sự kiện chat.
 
+**Cập nhật 23/11/2026:** đã nối `CHAT_MESSAGE` trong ChatService sau quota/khóa hội thoại, trước lời gọi model; đã nối `RECOMMENDATION_CLICK` vào link ảnh/tên sách trong ChatWidget thông qua BookCard. Không tính click thêm giỏ thành click recommendation. Có điểm hành vi có trọng số trên API/dashboard, xem mục 16. Các mô tả “chưa có” và checklist trống trong kế hoạch gốc bên dưới là lịch sử thiết kế, không phải kết luận kiểm thử hiện tại. Kết quả chạy mới được ghi riêng trong [TRACKING_VERIFICATION.md](TRACKING_VERIFICATION.md). Kế hoạch chức năng đánh giá sách ở [BookReviews.md](BookReviews.md).
+
 **Cập nhật 13/11/2026:** đã triển khai tracking xem/tìm/thêm giỏ/tạo đơn, migration V3 và dashboard Admin. Những mô tả “chưa có” bên dưới phản ánh hiện trạng lúc lập kế hoạch. Chat chưa có điểm phát thật; migration trên database nhóm và demo trình duyệt chưa chạy. Xem [hướng dẫn code và demo](USER_TRACKING_GUIDE.md) và [kết quả kiểm chứng](TRACKING_VERIFICATION.md). Giao diện dùng input ngày HTML và SVG thay cho dependency biểu đồ mới.
 
 ## 1. Mục tiêu và giới hạn
@@ -393,7 +395,7 @@ Không lưu JWT, raw session ID, mật khẩu, địa chỉ giao hàng, toàn b�
 
 **Đạt khi:** số event khớp hành động thật, UI vẫn hoạt động khi tracking endpoint tắt/lỗi.
 
-### Bước 7 — Gắn chat khi đã có chat
+### Bước 7 — Gắn chat (đã nối code ngày 23/11/2026)
 
 1. ChatService tiếp nhận hợp lệ ghi CHAT_MESSAGE, không lưu message text.
 2. ChatWidget click card gửi RECOMMENDATION_CLICK/source CHAT trước điều hướng, không chờ response.
@@ -446,3 +448,72 @@ Không lưu JWT, raw session ID, mật khẩu, địa chỉ giao hàng, toàn b�
 Có thể hoàn thành chat trước, rồi tracking cơ bản, sau đó nối hai sự kiện chat và làm dashboard. Nếu làm tracking trước, triển khai view/search/cart/order và dashboard trước, chỉ gắn chat sau khi chat tồn tại. Không tạo dependency bắt buộc tracking → ChatService hoặc ChatService → dashboard; hai phần giao tiếp qua phương thức ghi sự kiện nhỏ khi đã sẵn sàng.
 
 Thiết kế transaction trong tài liệu tận dụng luồng controller/service thực tế hiện tại. Nếu sau này vị trí transaction đổi, phải kiểm tra lại thời điểm commit trước khi giữ nguyên điểm phát ORDER_CREATED.
+
+## 16. Trọng số hành động và tích hợp chatbot hiện tại
+
+### 16.1. Chính sách trọng số v1
+
+| Hành động | Trọng số | Ý nghĩa kinh doanh |
+|---|---:|---|
+| BOOK_VIEW | 1 | Tín hiệu quan tâm ban đầu, chưa thể hiện ý định mua rõ |
+| CHAT_MESSAGE | 1 | Lượt sử dụng tư vấn, có thể chỉ hỏi chung hoặc provider lỗi |
+| SEARCH_SUBMITTED | 2 | Người dùng chủ động nêu nhu cầu tìm sách |
+| RECOMMENDATION_CLICK | 3 | Người dùng quan tâm cụ thể tới cuốn sách AI đề xuất |
+| CART_ADD | 5 | Ý định mua rõ hơn lượt xem/tìm; vẫn có thể bỏ giỏ |
+| ORDER_CREATED | 10 | Tạo đơn thành công sau commit, gần mục tiêu bán hàng nhất trong sáu event |
+
+Đây là giả định khởi đầu cho đồ án, chưa phải hệ số đã tối ưu từ doanh số thực tế. Hành động ít quan trọng có mức nền 1; mức quan trọng cao hơn được gán >1. ORDER_CREATED có điểm cao nhất nhưng chưa đồng nghĩa giao hàng/thanh toán thành công.
+
+`điểm từng hành động = số lượt trong khoảng ngày × trọng số`
+
+`tổng điểm hành vi = tổng điểm của cả sáu hành động`
+
+Ví dụ mỗi hành động có 1 lượt: `1 + 1 + 2 + 3 + 5 + 10 = 22`. Nếu có thêm một đơn, tổng là 32. Vẫn trả các số đếm gốc trong summary, không nhân trọng số vào bookViews/chatMessages/ordersCreated.
+
+Trọng số đặt duy nhất ở `ActivityEventType.weight()`. AnalyticsService tính từ query GROUP BY đã có, không tải từng event và không nhận trọng số client gửi. API `/api/admin/analytics` thêm:
+
+```json
+{
+  "engagement": {
+    "policyVersion": "v1",
+    "totalScore": 32,
+    "actions": [
+      { "eventType": "ORDER_CREATED", "weight": 10, "count": 2, "score": 20 }
+    ]
+  }
+}
+```
+
+Ví dụ rút gọn actions; response thật luôn gồm đủ sáu loại, kể cả số lượt 0. Dashboard hiển thị tổng và bảng trọng số/số lượt/điểm.
+
+Không cần thêm cột hoặc migration vì điểm được tính lúc đọc. Sự kiện lịch sử trong khoảng ngày cũng dùng chính sách hiện tại. Nếu đổi trọng số, đổi cả policyVersion để người đọc biết điểm lịch sử được tính lại. Chỉ so sánh điểm giữa các kỳ với cùng chính sách và chú ý độ dài kỳ, lưu lượng truy cập và khả năng spam event public. Điểm không phải doanh thu, tỷ lệ chuyển đổi, bằng chứng AI tạo ra đơn hoặc đầu vào rating sách.
+
+### 16.2. Điểm phát hai sự kiện chat
+
+- `ChatController` chuyển HttpServletResponse xuống ChatService để VisitorIdentity tái sử dụng/cấp cookie. Identity lấy từ cookie và principal server, không từ message/model.
+- `ChatService`: chat bật và có client → quota → xác định hội thoại → lấy lock → ghi CHAT_MESSAGE trước gọi model. Validation body ở controller. Tin sai, chat tắt, quota hoặc CHAT_BUSY không phát event. Model lỗi vẫn có một event tiếp nhận; không ghi thêm cho câu trả lời/tool call. Mỗi lần người dùng gửi lại được tính là lần tiếp nhận mới; chưa có idempotency cho API chat.
+- CHAT_MESSAGE có source=CHAT, bookId/orderId/query rỗng; không lưu nội dung chat, transcript hoặc conversation ID vào analytics. Tracking tắt không cấp visitor cookie qua nhánh này; lỗi identity/tracking không chặn chat.
+- `ChatWidget` truyền `recommendation` cho BookCard chỉ trong danh sách sách trả từ chatbot. Hai Link ảnh/tên phát event có UUID mới cho mỗi lần mở; click chuột giữa cũng được tính, chuột phải không tính. Link mang trackingSource=CHAT cho BOOK_VIEW sau điều hướng cùng tab.
+- Nút thêm giỏ vẫn chỉ tạo CART_ADD từ backend; card catalog không phát RECOMMENDATION_CLICK. Gọi trackEvent không await trước điều hướng, lỗi ghi không hiện toast và không chặn mở sách.
+- API public vẫn chỉ nhận ba loại client event, yêu cầu recommendation source=CHAT, kiểm tra sách ACTIVE và deduplicate eventId. Event public có thể bị giả bằng HTTP thủ công; dữ liệu này là quan sát, không phải bằng chứng mua hàng.
+
+### 16.3. Chạy và demo
+
+1. Bảng activity_events/V3 phải tồn tại trước startup. Đợt bổ sung này không đổi schema. Bật tracking bằng `TRACKING_ENABLED=true`; chat cần cấu hình riêng theo AIChat.md.
+2. Gửi một tin hợp lệ → chatMessages tăng 1. Nếu model trả 503 sau khi đã tiếp nhận, số này vẫn tăng đúng định nghĩa.
+3. Bấm ảnh/tên sách AI gợi ý → recommendationClicks tăng 1; trang chi tiết tải thành công → bookViews tăng 1 với source CHAT trong điều hướng cùng tab.
+4. Thêm giỏ từ card → cartAdds tăng 1, recommendationClicks giữ nguyên. Card ngoài chat không tăng recommendationClicks.
+5. Admin chọn đúng ngày UTC+7, đối chiếu bảng điểm theo công thức. Với một chat + một click + một view: điểm tăng `1 + 3 + 1 = 5`.
+6. Tracking tắt hoặc endpoint ghi lỗi vẫn dùng được chat/mở sách. Đối chiếu kết quả kiểm thử tự động và phần demo MariaDB chưa chạy trong TRACKING_VERIFICATION.md.
+
+### 16.4. Ứng dụng điểm vào sách nổi bật
+
+Trang chủ mặc định `sort=featured` (Nổi bật trong 30 ngày), thay cho cách xếp ID giảm dần trước đây. Backend xếp hạng toàn bộ sách ACTIVE còn hàng sau khi áp dụng bộ lọc/từ khóa, rồi mới phân trang.
+
+Điểm một sách = `1 × khách xem khác nhau + 3 × khách bấm gợi ý khác nhau + 5 × khách thêm giỏ khác nhau + 10 × đơn có chứa sách`. Cửa sổ là 30 ngày trượt đến thời điểm truy vấn. Mỗi visitor chỉ đóng góp một lần cho mỗi loại tương tác trên sách trong cửa sổ này, nhằm hạn chế thao tác lặp. Khách dùng trình duyệt/cookie khác vẫn có thể được tính khác nhau; đây không phải chống gian lận tuyệt đối.
+
+ORDER_CREATED không có book_id nên được nối qua order_items và chỉ tính một lần trên mỗi đơn/sách, không nhân số lượng. Chỉ tính đơn PENDING/CONFIRMED/SHIPPING/DELIVERED có sự kiện ORDER_CREATED trong kỳ; đơn hủy hoặc trạng thái ngoài danh sách không tính. Đơn mẫu không phát tracking nên không tăng hạng. SEARCH_SUBMITTED và CHAT_MESSAGE không xác định sách cụ thể nên không cộng cho sách nào. Trọng số tái sử dụng ActivityEventType, không tạo cột điểm mới.
+
+Đây là điểm xếp hạng sách, khác tổng điểm dashboard vốn đếm toàn bộ lượt của cả sáu hành động. Điểm bằng nhau (kể cả chưa có dữ liệu) ưu tiên ID mới hơn để danh sách ổn định. Không đổi sao đánh giá hoặc cờ bestseller. Tracking tắt thì các sự kiện cũ trong 30 ngày vẫn được dùng, không có sự kiện mới. Semantic vẫn xếp theo độ phù hợp và các lựa chọn giá/mới nhất giữ nguyên.
+
+Kiểm tra tự động: `FeaturedBooksTest` kiểm tra trọng số, lặp visitor, nối đơn với sách, loại đơn hủy/sự kiện cũ/sách không khả dụng, bộ lọc và phân trang. Khởi động lại backend và tải lại frontend để dùng mã mới; không cần migration database.

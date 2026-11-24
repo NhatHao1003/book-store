@@ -2,7 +2,9 @@ spring:
   application:
     name: ecobook
   config:
-    import: optional:file:./application.properties
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:./application.properties
   datasource:
     url: ${DB_URL:jdbc:mariadb://localhost:3306/ecobook_db}
     username: ${DB_USERNAME:root}
@@ -17,7 +19,7 @@ spring:
     init:
       mode: never
 server:
-  port: ${PORT:8081}
+  port: ${PORT:8082}
   servlet:
     session:
       timeout: 60m
@@ -38,6 +40,14 @@ app:
       min-similarity: ${SEMANTIC_MIN_SIMILARITY:0.675}
       refresh-ms: 60000
       timeout-seconds: 15
+  ai:
+    chat:
+      enabled: ${AI_CHAT_ENABLED:false}
+      api-key: ${AI_CHAT_API_KEY:${GEMINI_API_KEY:}}
+      model: ${AI_CHAT_MODEL:gemini-3.8-flash}
+      memory-window: ${AI_CHAT_MEMORY_WINDOW:10}
+      timeout-seconds: ${AI_CHAT_TIMEOUT_SECONDS:15}
+      rate-limit-per-10min: ${AI_CHAT_RATE_LIMIT:20}
   jwt-secret: ${JWT_SECRET:}
   allowed-origins: ${FRONTEND_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   shipping:

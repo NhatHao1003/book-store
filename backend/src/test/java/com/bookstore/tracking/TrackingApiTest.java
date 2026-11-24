@@ -128,4 +128,35 @@ class TrackingApiTest {
         tracking.cleanup();
         assertEquals(0, events.count());
     }
+
+    @Test void recommendationRequiresChatSourceAndDeduplicates() throws Exception {
+        String payload = "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"RECOMMENDATION_CLICK\",\"bookId\":" + bookId + ",\"source\":\"CHAT\"}";
+        for (int i = 0; i < 2; i++) mvc.perform(post("/api/tracking/events")
+                .header("X-Requested-With", "XMLHttpRequest").contentType("application/json").content(payload))
+                .andExpect(status().isNoContent());
+        assertEquals(1, events.count());
+        assertEquals("CHAT", events.findAll().getFirst().source);
+        mvc.perform(post("/api/tracking/events").header("X-Requested-With", "XMLHttpRequest")
+                .contentType("application/json").content(payload.replace("\"CHAT\"", "\"CATALOG\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void weightedScoreIncludesEveryActionWithoutChangingRawCounts() throws Exception {
+        String visitor = UUID.randomUUID().toString();
+        for (var type : ActivityEventType.values())
+            events.saveAndFlush(event(type, visitor, "2026-11-12T05:00:00Z"));
+        // A second order contributes 10; an event outside the range contributes nothing.
+        events.saveAndFlush(event(ActivityEventType.ORDER_CREATED, visitor, "2026-11-12T06:00:00Z"));
+        events.saveAndFlush(event(ActivityEventType.ORDER_CREATED, visitor, "2026-11-12T17:00:00Z"));
+        mvc.perform(get("/api/admin/analytics?from=2026-11-12&to=2026-11-12").with(role("ADMIN")))
+                .andExpect(jsonPath("$.summary.ordersCreated").value(2))
+                .andExpect(jsonPath("$.summary.chatMessages").value(1))
+                .andExpect(jsonPath("$.summary.recommendationClicks").value(1))
+                .andExpect(jsonPath("$.engagement.policyVersion").value("v1"))
+                .andExpect(jsonPath("$.engagement.totalScore").value(32))
+                .andExpect(jsonPath("$.engagement.actions[?(@.eventType == 'ORDER_CREATED')].weight").value(10))
+                .andExpect(jsonPath("$.engagement.actions[?(@.eventType == 'ORDER_CREATED')].score").value(20));
+        mvc.perform(get("/api/admin/analytics?from=2026-10-01&to=2026-10-01").with(role("ADMIN")))
+                .andExpect(jsonPath("$.engagement.totalScore").value(0));
+    }
 }

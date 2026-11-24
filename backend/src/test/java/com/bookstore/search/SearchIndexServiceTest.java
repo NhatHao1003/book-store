@@ -39,7 +39,7 @@ class SearchIndexServiceTest {
             book.id = id;
             snapshot.add(book);
             when(mapper.book(book)).thenReturn(new BookResponse(id, "Java " + id, "", "", "Lập trình", 1,
-                    BigDecimal.TEN, BigDecimal.TEN, 1, "", BigDecimal.ZERO, "Mô tả thật", false, false));
+                    BigDecimal.TEN, BigDecimal.TEN, 1, "", BigDecimal.ZERO, "Mô tả thật", false, false, 0));
         }
         when(books.findByStatusOrderByIdAsc(eq("ACTIVE"), any(Pageable.class))).thenReturn(snapshot);
         var persisted = new java.util.LinkedHashMap<String, Document>();
@@ -91,7 +91,7 @@ class SearchIndexServiceTest {
         var book = new Book();
         var dto = new BookResponse(1, "Java", "Tác giả", "NXB", "Lập trình", 1,
                 BigDecimal.TEN, BigDecimal.TEN, 1, "", BigDecimal.ZERO,
-                "<p>Học lập trình từ đầu</p>", false, false);
+                "<p>Học lập trình từ đầu</p>", false, false, 0);
         when(books.findByStatusOrderByIdAsc(eq("ACTIVE"), any(Pageable.class))).thenReturn(List.of(book));
         when(mapper.book(book)).thenReturn(dto);
         when(jdbc.query(anyString(), any(RowMapper.class))).thenAnswer(invocation -> {

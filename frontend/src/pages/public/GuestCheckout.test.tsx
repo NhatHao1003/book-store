@@ -41,6 +41,7 @@ const book: BookResponse = {
   stock: 5,
   coverUrl: '',
   rating: 4.8,
+  reviewCount: 3,
   description: '',
   bestseller: false,
   newRelease: false,

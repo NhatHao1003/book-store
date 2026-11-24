@@ -10,10 +10,10 @@ Theo thiết kế trong `Tracking.md`, phần tracking dùng một bảng `activ
 | SEARCH_SUBMITTED | Header | Bấm Tìm hoặc Enter với nội dung không rỗng |
 | CART_ADD | CartController | Một thao tác thêm giỏ thành công, không phải số cuốn |
 | ORDER_CREATED | OrderController | Một đơn mới đã commit |
-| CHAT_MESSAGE | Chưa gắn vì dự án chưa có ChatService | Tin chat hợp lệ được tiếp nhận |
-| RECOMMENDATION_CLICK | API và kiểu dữ liệu đã sẵn; chưa có ChatWidget | Click sách được chatbot gợi ý |
+| CHAT_MESSAGE | ChatService, sau quota và lấy lock, trước lời gọi model | Tin chat hợp lệ được tiếp nhận, kể cả model trả lỗi |
+| RECOMMENDATION_CLICK | Link ảnh/tên BookCard được ChatWidget đánh dấu recommendation | Click sách được chatbot gợi ý; không tính nút thêm giỏ |
 
-Không tạo số liệu chat giả. Hai chỉ số chat hiện hiển thị 0 nếu chưa có sự kiện. Dashboard gồm bảy chỉ số, biểu đồ xem/tìm/chat theo ngày, top 10 sách và top 10 từ khóa theo chế độ tìm.
+Không tạo số liệu chat giả. Hai chỉ số chat hiển thị 0 nếu chưa có sự kiện. Dashboard gồm bảy chỉ số, biểu đồ xem/tìm/chat theo ngày, top 10 sách và top 10 từ khóa theo chế độ tìm. Bổ sung ngày 23/11/2026: bảng điểm hành vi theo chính sách v1 — xem/chat=1, tìm=2, click gợi ý=3, thêm giỏ=5, tạo đơn=10. Điểm bằng số lượt nhân trọng số; số lượt gốc giữ nguyên. Xem định nghĩa và kịch bản demo trong [Tracking.md, mục 16](Tracking.md#16-trọng-số-hành-động-và-tích-hợp-chatbot-hiện-tại).
 
 Giao diện dùng input ngày HTML và biểu đồ SVG có bảng số liệu mở rộng, thay cho DatePicker/Recharts được gợi ý trong kế hoạch. Cách này không cần cài thêm dependency và vẫn có bộ lọc ngày, biểu đồ, loading, lỗi và trạng thái rỗng.
 
@@ -43,9 +43,9 @@ Trong Run → Edit Configurations → cấu hình `BookstoreApplication`:
 - Thêm environment variable `TRACKING_ENABLED=true`.
 - Để tạo tài khoản Admin demo riêng, thêm `ADMIN_EMAIL` là email demo chưa tồn tại và `ADMIN_PASSWORD` là mật khẩu demo từ 8 ký tự trở lên. Không dùng email đã đăng ký Customer: DataInitializer chỉ tạo khi email chưa tồn tại, không tự nâng quyền.
 
-Ứng dụng đọc cấu hình từ environment và file `application.properties` theo cấu hình hiện tại. File `.env` không tự được Spring Boot đọc; nếu nhóm dùng plugin IntelliJ để nạp `.env`, bảo đảm Run Configuration đã bật plugin đó. Không đưa mật khẩu/JWT vào source code.
+Ứng dụng đọc cấu hình từ environment, `backend/.env` và file `application.properties` local. `application.yml` đã khai báo nạp `.env`; đặt Working directory là thư mục `backend`, không cần plugin IntelliJ. Không đưa mật khẩu/JWT vào source code.
 
-Chạy `BookstoreApplication`, kiểm tra backend ở cổng `8081`. Nếu IDE đang chạy code cũ, dừng ứng dụng rồi build và chạy lại.
+Chạy `BookstoreApplication`, kiểm tra backend ở cổng `8082`. Nếu IDE đang chạy code cũ, dừng ứng dụng rồi build và chạy lại.
 
 Các cấu hình có thể thay đổi:
 
@@ -67,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Mở địa chỉ Vite in trong terminal, thường là `http://127.0.0.1:5173`. Dùng cùng hostname xuyên suốt demo, không đổi qua lại `localhost` và `127.0.0.1` vì cookie thuộc các hostname khác nhau. Proxy `/api` đã trỏ tới backend `8081`.
+Mở địa chỉ Vite in trong terminal, thường là `http://127.0.0.1:5173`. Dùng cùng hostname xuyên suốt demo, không đổi qua lại `localhost` và `127.0.0.1` vì cookie thuộc các hostname khác nhau. Proxy `/api` đã trỏ tới backend `8082`.
 
 Đăng nhập Admin, bấm **Thống kê hành vi** trên Header hoặc mở `/admin/analytics`. Customer nhập trực tiếp URL sẽ thấy thông báo không có quyền; backend cũng trả 403 nếu gọi API bằng token Customer.
 
