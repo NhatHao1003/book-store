@@ -32,7 +32,8 @@ export default function AuthPage({
   const [params] = useSearchParams();
   const { refresh } = useCart();
   const client = useQueryClient();
-  const redirect = params.get('redirect') === '/checkout' ? '/checkout' : '/';
+  const requestedRedirect = params.get('redirect') ?? '';
+  const redirect = requestedRedirect === '/checkout' || /^\/books\/[1-9]\d*(#book-reviews)?$/.test(requestedRedirect) ? requestedRedirect : '/';
   const submit = async (values: Values) => {
     setError('');
     try {

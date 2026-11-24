@@ -8,7 +8,7 @@ import { signedOut } from '../../store/authSlice';
 import { apiError, axiosClient } from '../../api/axiosClient';
 import './admin.css';
 
-const links = [{ to: '/admin/books', label: 'Sách', icon: BookOpen }, { to: '/admin/accounts', label: 'Tài khoản', icon: Users }, { to: '/admin/orders', label: 'Đơn hàng', icon: Package }, { to: '/admin/ai', label: 'Tích hợp AI', icon: Plug }, { to: '/admin/analytics', label: 'Thống kê', icon: ChartNoAxesCombined }];
+const links = [{ to: '/admin/books', label: 'Sách', icon: BookOpen }, { to: '/admin/accounts', label: 'Tài khoản', icon: Users }, { to: '/admin/orders', label: 'Đơn hàng', icon: Package }, { to: '/admin/ai', label: 'Tích hợp AI', icon: Plug }, { to: '/admin/analytics', label: 'Thống kê', icon: ChartNoAxesCombined }, { to: '/admin/reviews', label: 'Đánh giá sách', icon: BookOpen }];
 export default function AdminLayout() {
   const user = useAppSelector(s => s.auth.user);
   const dispatch = useAppDispatch();

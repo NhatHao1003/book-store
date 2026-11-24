@@ -16,7 +16,8 @@ vi.mock('../../api/axiosClient', () => ({ apiError: () => 'Backend chưa sẵn s
 let client: QueryClient;
 const empty: Analytics = { from: '2026-11-07', to: '2026-11-13', timezone: 'Asia/Bangkok',
   summary: { activeVisitors: 0, bookViews: 0, searches: 0, cartAdds: 0, ordersCreated: 0, chatMessages: 0, recommendationClicks: 0 },
-  daily: [{ day: '2026-11-13', bookViews: 0, searches: 0, chatMessages: 0 }], topBooks: [], topQueries: [] };
+  daily: [{ day: '2026-11-13', bookViews: 0, searches: 0, chatMessages: 0 }], topBooks: [], topQueries: [],
+  engagement: { policyVersion: 'v1', totalScore: 0, actions: [] } };
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   state.api.mockReset();
@@ -60,4 +61,11 @@ it('shows API failure and can retry', async () => {
   await userEvent.setup().click(screen.getByRole('button', { name: 'Thử lại' }));
   await screen.findByText('Chưa có hoạt động trong khoảng ngày này.');
   expect(state.api).toHaveBeenCalledTimes(2);
+});
+it('shows server-calculated weights, counts and score', async () => {
+  state.api.mockResolvedValue({ ...empty, engagement: { policyVersion: 'v1', totalScore: 30,
+    actions: [{ eventType: 'ORDER_CREATED', weight: 10, count: 3, score: 30 }] } });
+  page();
+  await screen.findByRole('heading', { name: 'Điểm hành vi có trọng số: 30' });
+  expect(screen.getByText('ORDER_CREATED').closest('tr')?.textContent).toBe('ORDER_CREATED10330');
 });

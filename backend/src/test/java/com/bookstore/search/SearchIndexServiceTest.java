@@ -27,7 +27,7 @@ class SearchIndexServiceTest {
     Map<String,String> hashes=new LinkedHashMap<>();
     String metadataBookId="1";
     Book book;
-    BookResponse dto=new BookResponse(1,"Java","Tác giả","NXB","Lập trình",1,BigDecimal.TEN,BigDecimal.TEN,5,"",BigDecimal.ZERO,"<p>Học Java</p>",false,false);
+    BookResponse dto=new BookResponse(1,"Java","Tác giả","NXB","Lập trình",1,BigDecimal.TEN,BigDecimal.TEN,5,"",BigDecimal.ZERO,"<p>Học Java</p>",false,false,0);
 
     @BeforeEach @SuppressWarnings("unchecked") void setup() {
         when(transactions.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());

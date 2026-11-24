@@ -16,4 +16,9 @@ export interface Analytics {
   daily: { day: string; bookViews: number; searches: number; chatMessages: number }[];
   topBooks: { bookId: number; title: string; views: number }[];
   topQueries: { query: string; searchMode: string; total: number }[];
+  engagement: {
+    policyVersion: string;
+    totalScore: number;
+    actions: { eventType: string; weight: number; count: number; score: number }[];
+  };
 }

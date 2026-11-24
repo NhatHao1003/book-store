@@ -4,11 +4,14 @@ import com.bookstore.exception.BusinessException;
 import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookSpecification;
+import com.bookstore.repository.FeaturedBookSpecification;
 import com.bookstore.search.SearchDtos.*;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Duration;
+import java.time.Instant;
 
 @Service
 public class SearchService {
@@ -32,15 +35,23 @@ public class SearchService {
             case "price_asc" -> Sort.by("price").ascending().and(Sort.by("id"));
             case "price_desc" -> Sort.by("price").descending().and(Sort.by("id"));
             case "title_asc" -> Sort.by("title").and(Sort.by("id"));
-            case "newest", "featured", "relevance" -> Sort.by("id").descending();
+            case "featured" -> Sort.unsorted();
+            case "newest", "relevance" -> Sort.by("id").descending();
             default -> throw new BusinessException(400, "INVALID_SORT", "Thứ tự sắp xếp không hợp lệ.");
         };
-        var result = books.findAll(BookSpecification.filtered(request.filters(), request.getQ()),
+        var specification = BookSpecification.filtered(request.filters(), request.getQ());
+        if ("featured".equals(request.getSort())) {
+            var now = Instant.now();
+            specification = specification.and(FeaturedBookSpecification.ranked(now.minus(Duration.ofDays(30)), now));
+        }
+        var result = books.findAll(specification,
                 PageRequest.of(request.getPage(), request.getSize(), sort));
         String status = request.getQ().isBlank() ? "EMPTY_QUERY" : "READY";
         return new CatalogResponse(result.map(mapper::book).getContent(), result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages(),
-                new SearchMetadata("keyword", status, "Tìm theo tên sách, tác giả, thể loại, nhà xuất bản và mô tả."));
+                new SearchMetadata("keyword", status, "featured".equals(request.getSort())
+                        ? "Sách còn hàng, xếp theo mức độ quan tâm và đặt mua trong 30 ngày qua. Cùng điểm ưu tiên sách mới thêm vào danh mục."
+                        : "Tìm theo tên sách, tác giả, thể loại, nhà xuất bản và mô tả."));
     }
 
     public SemanticResponse searchByNeed(SearchRequest request) {

@@ -1,6 +1,7 @@
 package com.bookstore.chat;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -32,9 +33,9 @@ public class ChatController {
             @Valid @RequestBody ChatDtos.ChatRequest request,
             HttpSession session,
             Authentication auth,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
 
-        ChatDtos.ChatResponse response = chatService.chat(request, session, auth, httpRequest);
+        ChatDtos.ChatResponse response = chatService.chat(request, session, auth, httpRequest, httpResponse);
         return ResponseEntity.ok(response);
     }
 }

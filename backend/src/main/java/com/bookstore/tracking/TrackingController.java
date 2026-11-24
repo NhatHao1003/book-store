@@ -10,17 +10,21 @@ import org.springframework.web.bind.annotation.*;
 public class TrackingController {
     private final TrackingService tracking;
     private final VisitorIdentity visitors;
+
     public TrackingController(TrackingService tracking, VisitorIdentity visitors) {
-        this.tracking = tracking; this.visitors = visitors;
+        this.tracking = tracking;
+        this.visitors = visitors;
     }
+
     @PostMapping("/visitor")
     public ResponseEntity<Void> visitor(HttpServletRequest request, HttpServletResponse response, Authentication auth) {
         if (tracking.enabled()) visitors.resolve(request, response, auth);
         return ResponseEntity.noContent().build();
     }
+
     @PostMapping("/events")
     public ResponseEntity<Void> record(@RequestBody TrackingDtos.ClientEvent event,
-            HttpServletRequest request, HttpServletResponse response, Authentication auth) {
+                                       HttpServletRequest request, HttpServletResponse response, Authentication auth) {
         if (tracking.enabled()) {
             // Reject spam before hitting the books database.
             var context = visitors.resolve(request, response, auth);
