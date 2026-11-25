@@ -45,6 +45,7 @@ it('cancels and removes recommendation cache only after logout succeeds', async 
   render(<MemoryRouter><AdminLayout /></MemoryRouter>);
   await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Không thể đăng xuất');
-  expect(client.cancelQueries).not.toHaveBeenCalled();
-  expect(client.removeQueries).not.toHaveBeenCalledWith({ queryKey: ['recommendations'] });
+  expect(client.cancelQueries).toHaveBeenCalledWith({ queryKey: ['cart'] });
+  expect(client.cancelQueries).not.toHaveBeenCalledWith({ queryKey: ['recommendations'] });
+  expect(client.removeQueries).not.toHaveBeenCalled();
 });

@@ -124,6 +124,44 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
+    public List<OrderResponse> userOrders(Long accountId) {
+        return orders.findByAccountIdOrderByCreatedAtDescIdDesc(accountId).stream().map(this::response).toList();
+    }
+
+    @Transactional
+    public OrderResponse cancelUserOrder(Long id, Long accountId, String reason) {
+        var order = orders.lockById(id).orElseThrow(this::notFound);
+        if (!Objects.equals(order.accountId, accountId))
+            throw notFound();
+        if (!"PENDING".equals(order.status) || !"UNPAID".equals(order.paymentStatus))
+            throw conflict();
+        String trimmedReason = reason == null || reason.isBlank() ? "Khách hàng hủy đơn" : reason.trim();
+        if (trimmedReason.length() > 255)
+            throw new BusinessException(400, "CANCELLATION_REASON_TOO_LONG", "Lý do hủy tối đa 255 ký tự.");
+        for (var item : order.items.stream().sorted(Comparator.comparing(i -> i.bookId)).toList()) {
+            var book = books.lockById(item.bookId).orElseThrow(this::conflict);
+            if (item.quantity < 1 || book.soldQuantity < item.quantity || book.stock > Integer.MAX_VALUE - item.quantity)
+                throw conflict();
+            book.stock += item.quantity;
+            book.soldQuantity -= item.quantity;
+        }
+        if (order.promotionCode != null) {
+            var promotion = promotions.find(order.promotionCode, true);
+            if (promotion.usedCount < 1) throw conflict();
+            promotion.usedCount--;
+        }
+        order.status = "CANCELLED";
+        var history = new OrderStatusHistory();
+        history.orderId = id;
+        history.status = "CANCELLED";
+        history.changedBy = accountId;
+        history.changedAt = Instant.now();
+        history.note = trimmedReason;
+        histories.saveAndFlush(history);
+        return response(order);
+    }
+
+    @Transactional(readOnly = true)
     public PageResponse<OrderRow> adminList(String q, String status, LocalDate from, LocalDate to, Pageable page) {
         if (status != null && !Set.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED").contains(status)
                 || from != null && to != null && from.isAfter(to))
@@ -226,7 +264,8 @@ public class OrderService {
     }
 
     private OrderResponse response(Order o) {
-        return new OrderResponse(o.id, o.code, o.receiverName, o.items.stream().mapToInt(i -> i.quantity).sum(),
+        return new OrderResponse(o.id, o.code, o.receiverName, o.receiverPhone, o.shippingAddress, o.note,
+                o.items.stream().mapToInt(i -> i.quantity).sum(),
                 o.subtotal, o.discountAmount, o.shippingFee, o.total, o.status, o.paymentStatus, o.paymentMethod,
                 o.createdAt, o.items.stream()
                 .map(i -> new OrderItemResponse(i.bookId, i.bookTitle, i.unitPrice, i.quantity, i.lineTotal)).toList());

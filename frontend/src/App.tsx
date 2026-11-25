@@ -7,6 +7,7 @@ import BookDetailPage from './pages/public/BookDetailPage';
 import CartPage from './pages/public/CartPage';
 import CheckoutPage from './pages/account/CheckoutPage';
 import CheckoutSuccessPage from './pages/account/CheckoutSuccessPage';
+import AccountPage from './pages/account/AccountPage';
 import AuthPage from './pages/public/AuthPage';
 import AuthBootstrap from './components/common/AuthBootstrap';
 import CartStatus from './components/common/CartStatus';
@@ -80,6 +81,10 @@ export default function App() {
           <Route
             path="/checkout/success"
             element={<CheckoutSuccessPage />}
+          />
+          <Route
+            path="/account"
+            element={<AccountPage />}
           />
           <Route
             path="*"

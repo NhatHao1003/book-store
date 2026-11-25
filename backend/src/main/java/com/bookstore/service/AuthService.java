@@ -68,6 +68,31 @@ public class AuthService {
     }
 
     @Transactional
+    public AccountResponse updateProfile(Long id, UpdateProfileRequest r) {
+        var a = accounts.lockById(id)
+                .orElseThrow(() -> new BusinessException(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại."));
+        a.fullName = r.fullName().trim();
+        a.phone = r.phone().trim();
+        a.address = r.address() == null || r.address().isBlank() ? null : r.address().trim();
+        return mapper.account(a);
+    }
+
+    @Transactional
+    public AuthResponse changePassword(Long id, ChangePasswordRequest r) {
+        if (!r.newPassword().equals(r.confirmPassword()))
+            throw new BusinessException(400, "PASSWORD_MISMATCH", "Xác nhận mật khẩu không khớp.");
+        if (r.newPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
+            throw new BusinessException(400, "PASSWORD_TOO_LONG", "Mật khẩu tối đa 72 byte UTF-8.");
+        var a = accounts.lockById(id)
+                .orElseThrow(() -> new BusinessException(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại."));
+        if (!passwords.matches(r.currentPassword(), a.passwordHash))
+            throw new BusinessException(400, "INVALID_CURRENT_PASSWORD", "Mật khẩu hiện tại không chính xác.");
+        a.passwordHash = passwords.encode(r.newPassword());
+        a.tokenVersion++;
+        return new AuthResponse(jwt.issue(a.id, a.tokenVersion), mapper.account(a));
+    }
+
+    @Transactional
     public void logout(Long id) {
         var a = accounts.lockById(id).orElseThrow();
         a.tokenVersion++;

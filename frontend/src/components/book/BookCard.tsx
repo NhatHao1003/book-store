@@ -1,7 +1,6 @@
 import { ShoppingCart, Check } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from 'antd';
-import { Rate } from 'antd';
+import { Button, Rate } from 'antd';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Book } from '../../types/book';
 import { useCart } from '../../hooks/useCart';

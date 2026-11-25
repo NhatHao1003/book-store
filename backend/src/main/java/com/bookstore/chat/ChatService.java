@@ -32,12 +32,16 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Service điều phối hội thoại AI Chat:
  * - Kiểm tra cờ bật/tắt và tính khả dụng của ChatClient.
- * - Quản lý conversationId và xác thực owner (khách ẩn danh vs tài khoản đăng nhập) trong session.
+ * - Quản lý conversationId và xác thực owner (khách ẩn danh vs tài khoản đăng
+ * nhập) trong session.
  * - Kiểm tra rate limit (tối đa 20 lượt / 10 phút).
- * - Sử dụng lock riêng theo từng conversation (tránh xử lý đồng thời, không khóa HttpSession).
- * - Quản lý memory: tạo snapshot trước request và rollback nếu provider gặp sự cố.
+ * - Sử dụng lock riêng theo từng conversation (tránh xử lý đồng thời, không
+ * khóa HttpSession).
+ * - Quản lý memory: tạo snapshot trước request và rollback nếu provider gặp sự
+ * cố.
  * - Điều phối gọi Gemini ChatModel với BookTools.
- * - Đọc lại sách thật từ database bằng transaction ngắn độc lập sau khi model trả lời.
+ * - Đọc lại sách thật từ database bằng transaction ngắn độc lập sau khi model
+ * trả lời.
  */
 @Service
 public class ChatService {
@@ -109,7 +113,8 @@ public class ChatService {
         rateLimiter.checkLimit(session.getId());
         rateLimiter.checkLimit(clientIp);
 
-        // 3. Xác định conversationId và kiểm tra owner (tránh lẫn lộn phiên giữa các tài khoản)
+        // 3. Xác định conversationId và kiểm tra owner (tránh lẫn lộn phiên giữa các
+        // tài khoản)
         String conversationId = resolveConversationId(session, auth);
 
         // 4. Lấy lock của conversation; nếu đang bận thì trả 429 CHAT_BUSY
@@ -120,7 +125,8 @@ public class ChatService {
         }
 
         try {
-            // Count accepted requests, including provider failures; never store message text.
+            // Count accepted requests, including provider failures; never store message
+            // text.
             // Identity and persistence failures must not interrupt the chat flow.
             if (tracking.enabled()) {
                 try {
@@ -144,11 +150,11 @@ public class ChatService {
                 String aiMessage;
                 try {
                     aiMessage = chatClient.prompt()
-                        .user(userMessage)
-                        .tools(bookTools)
-                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
-                        .call()
-                        .content();
+                            .user(userMessage)
+                            .tools(bookTools)
+                            .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                            .call()
+                            .content();
                     aiStatus.success("CHAT");
                 } catch (RuntimeException e) {
                     if (!(e instanceof BusinessException) && !(e instanceof BookTools.ToolCallLimitException)) {
@@ -187,9 +193,10 @@ public class ChatService {
      * Nếu người dùng đăng nhập hoặc đổi tài khoản, xóa memory cũ và cấp ID mới.
      */
     private String resolveConversationId(HttpSession session, Authentication auth) {
-        String currentOwner = (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Number principal)
-                ? principal.toString()
-                : "anonymous";
+        String currentOwner = (auth != null && auth.isAuthenticated()
+                && auth.getPrincipal() instanceof Number principal)
+                        ? principal.toString()
+                        : "anonymous";
 
         String savedOwner = (String) session.getAttribute(CONVERSATION_OWNER_ATTR);
         String conversationId = (String) session.getAttribute(CONVERSATION_ID_ATTR);

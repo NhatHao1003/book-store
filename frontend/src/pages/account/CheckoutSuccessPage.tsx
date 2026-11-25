@@ -88,12 +88,20 @@ export default function CheckoutSuccessPage() {
             )}
           </>
         )}
-        <Link
-          to="/"
-          className="button"
-        >
-          Tiếp tục khám phá sách <ArrowRight size={17} />
-        </Link>
+        <div className="tw-flex tw-gap-3 tw-justify-center tw-flex-wrap">
+          <Link
+            to="/account"
+            className="button outline"
+          >
+            Xem lịch sử đơn hàng
+          </Link>
+          <Link
+            to="/"
+            className="button"
+          >
+            Tiếp tục khám phá sách <ArrowRight size={17} />
+          </Link>
+        </div>
       </section>
     </main>
   );

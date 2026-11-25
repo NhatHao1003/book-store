@@ -21,7 +21,7 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(Authentication current, @Valid @RequestBody RegisterRequest r,
-                                 HttpServletRequest request) {
+            HttpServletRequest request) {
         if (current != null)
             throw new BusinessException(409, "ALREADY_AUTHENTICATED", "Bạn đã đăng nhập.");
         var result = auth.register(r);
@@ -41,6 +41,16 @@ public class AuthController {
     @GetMapping("/me")
     public AccountResponse me(Authentication a) {
         return auth.me((Long) a.getPrincipal());
+    }
+
+    @PutMapping("/profile")
+    public AccountResponse updateProfile(Authentication a, @Valid @RequestBody UpdateProfileRequest r) {
+        return auth.updateProfile((Long) a.getPrincipal(), r);
+    }
+
+    @PutMapping("/password")
+    public AuthResponse changePassword(Authentication a, @Valid @RequestBody ChangePasswordRequest r) {
+        return auth.changePassword((Long) a.getPrincipal(), r);
     }
 
     @PostMapping("/logout")
