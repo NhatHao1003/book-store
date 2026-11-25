@@ -71,9 +71,20 @@ public final class ApiDtos {
                                     BigDecimal lineTotal) {
     }
 
-    public record OrderResponse(Long id, String code, String receiverName, int count, BigDecimal subtotal,
+    public record OrderResponse(Long id, String code, String receiverName, String receiverPhone,
+                                String shippingAddress, String note, int count, BigDecimal subtotal,
                                 BigDecimal discountAmount, BigDecimal shippingFee, BigDecimal total, String status,
                                 String paymentStatus,
                                 String paymentMethod, Instant createdAt, List<OrderItemResponse> items) {
+    }
+
+    public record UpdateProfileRequest(@NotBlank @Size(max = 150) String fullName,
+                                       @NotBlank @Pattern(regexp = "0\\d{9}") String phone,
+                                       @Size(max = 1000) String address) {
+    }
+
+    public record ChangePasswordRequest(@NotBlank String currentPassword,
+                                        @NotBlank @Size(min = 6, max = 72) String newPassword,
+                                        @NotBlank String confirmPassword) {
     }
 }

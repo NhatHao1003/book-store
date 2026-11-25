@@ -54,6 +54,9 @@ export interface OrderReceipt {
   id: number;
   code: string;
   receiverName: string;
+  receiverPhone?: string;
+  shippingAddress?: string;
+  note?: string | null;
   count: number;
   subtotal: number;
   discountAmount: number;

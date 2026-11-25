@@ -267,12 +267,17 @@ export default function Header() {
             <NavLink to="/checkout">Thanh toán</NavLink>
             {user?.role === 'ADMIN' && <Link to="/admin/books">Quản trị cửa hàng</Link>}
             {user ? (
-              <button
-                className="auth-nav"
-                onClick={() => void logout()}
-              >
-                {user.fullName} · Đăng xuất
-              </button>
+              <>
+                <NavLink to="/account" title="Quản lý tài khoản & Đơn hàng">
+                  Tài khoản ({user.fullName})
+                </NavLink>
+                <button
+                  className="auth-nav"
+                  onClick={() => void logout()}
+                >
+                  Đăng xuất
+                </button>
+              </>
             ) : (
               <NavLink to="/login">Đăng nhập</NavLink>
             )}

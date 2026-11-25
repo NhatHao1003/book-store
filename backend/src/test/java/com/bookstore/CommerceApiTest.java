@@ -195,4 +195,72 @@ public class CommerceApiTest {
             executor.shutdownNow();
         }
     }
+
+    @Test
+    void userProfileManagementAndOrderHistoryAndCancel() throws Exception {
+        var s = new MockHttpSession();
+        String email = UUID.randomUUID() + "@example.test";
+        String token = register(email, s);
+
+        // 1. Update Profile
+        mvc.perform(put("/api/auth/profile").header("Authorization", "Bearer " + token)
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(new UpdateProfileRequest("Nguyen Van A", "0987654321", "123 Tran Hung Dao"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Nguyen Van A"))
+                .andExpect(jsonPath("$.phone").value("0987654321"))
+                .andExpect(jsonPath("$.address").value("123 Tran Hung Dao"));
+
+        // 2. Change Password
+        var pwdRes = mvc.perform(put("/api/auth/password").header("Authorization", "Bearer " + token)
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(new ChangePasswordRequest("TestPass123", "NewSecret456", "NewSecret456"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isString())
+                .andReturn();
+        String newToken = json.readTree(pwdRes.getResponse().getContentAsString()).get("token").asText();
+
+        // Old token invalidated
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+
+        // New token works
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + newToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Nguyen Van A"));
+
+        // 3. Place order & check order list / detail
+        mvc.perform(post("/api/cart/items").session(s).header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json").content("{\"bookId\":" + bookId + ",\"quantity\":1}"))
+                .andExpect(status().isOk());
+
+        String key = UUID.randomUUID().toString();
+        var orderRes = mvc.perform(post("/api/orders").session(s).header("Authorization", "Bearer " + newToken)
+                        .header("Idempotency-Key", key).header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(new CheckoutRequest("Nguyen Van A", "0987654321", email, "123 Tran Hung Dao", "Giao gio hanh chinh", "COD", null))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.receiverPhone").value("0987654321"))
+                .andExpect(jsonPath("$.shippingAddress").value("123 Tran Hung Dao"))
+                .andReturn();
+        long orderId = json.readTree(orderRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // 4. List orders
+        mvc.perform(get("/api/orders").header("Authorization", "Bearer " + newToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$[0].id").value(orderId))
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+
+        // 5. Cancel order
+        mvc.perform(post("/api/orders/" + orderId + "/cancel").header("Authorization", "Bearer " + newToken)
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json").content("{\"reason\":\"Dat nham sach\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        assertEquals(1, books.findById(bookId).orElseThrow().stock);
+    }
 }

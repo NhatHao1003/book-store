@@ -47,8 +47,20 @@ public class OrderController {
         return ResponseEntity.created(URI.create("/api/orders/" + order.id())).body(order);
     }
 
+    @GetMapping
+    public java.util.List<OrderResponse> list(Authentication auth) {
+        return orders.userOrders((Long) auth.getPrincipal());
+    }
+
     @GetMapping("/{id}")
     public OrderResponse detail(Authentication auth, @PathVariable Long id) {
         return orders.detail(id, (Long) auth.getPrincipal());
+    }
+
+    @PostMapping("/{id}/cancel")
+    public OrderResponse cancel(Authentication auth, @PathVariable Long id,
+                                @RequestBody(required = false) java.util.Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : null;
+        return orders.cancelUserOrder(id, (Long) auth.getPrincipal(), reason);
     }
 }

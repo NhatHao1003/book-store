@@ -2,6 +2,14 @@
 
 React + TypeScript + Vite. Frontend gọi Spring Boot API, không fallback sang catalog/checkout mô phỏng.
 
+## Quản trị
+
+ADMIN vào `/admin` hoặc chọn **Quản trị cửa hàng** sau đăng nhập. Khu vực này có sách, tài khoản CUSTOMER, đơn hàng, tích hợp AI và analytics; dùng layout riêng không có giỏ hàng/chatbot. Mã nằm trong `src/features/admin/`, kế thừa màu/font EcoBook và dùng Ant Design cho dialog/select.
+
+Các bảng tìm/lọc/phân trang phía server, tham số nằm trong URL. Sách dùng version để chống ghi đè; tài khoản chỉ khóa/mở khóa; đơn COD đi theo trạng thái hợp lệ và lưu lịch sử. Trang AI chỉ đọc thông tin, không sửa model/key, có **Đồng bộ lại/Thử lại** khi vector thiếu/cũ/dư. Chỉ đọc tiến độ định kỳ khi đang chạy, không gọi Gemini lúc mở trang.
+
+Xem [hướng dẫn sử dụng và SQL](../backend/ADMIN_GUIDE.md) và [luồng ngữ nghĩa đơn giản](../backend/SEMANTIC_SEARCH.md). Không có scheduler hoặc startup full scan cho vector. Backend luôn kiểm tra ADMIN; frontend guard không thay thế phân quyền.
+
 ## Ant Design và Tailwind CSS
 
 Ant Design 5 cung cấp component tương tác, thông báo và xác nhận thao tác. Tailwind CSS 3.4.19 qua PostCSS quản lý các bố cục chính, khoảng cách, màu sắc và responsive. Phiên bản 3.4 được chọn vì đã có sẵn trong môi trường cục bộ để cài và kiểm chứng offline khi npm registry bị chặn.

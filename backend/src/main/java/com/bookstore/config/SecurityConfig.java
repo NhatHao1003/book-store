@@ -46,26 +46,27 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http, JwtAuthenticationFilter jwt, ObjectMapper json) throws Exception {
         return http.csrf(c -> c.disable()).cors(c -> {
-                }).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        }).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(f -> f.disable()).httpBasic(b -> b.disable()).logout(l -> l.disable())
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/ping", "/api/auth/register", "/api/auth/login", "/actuator/health",
-                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/recommendations").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/books/*/reviews/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/books/**", "/api/categories").permitAll()
                         .requestMatchers("/api/cart/**", "/api/ai/chat").permitAll()
-//                         .requestMatchers("/api/cart/**").permitAll()
+                        // .requestMatchers("/api/cart/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/tracking/visitor", "/api/tracking/events").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/orders/**", "/api/me/**", "/api/promotions/**").hasRole("CUSTOMER")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
-                            res.setStatus(401);
-                            res.setContentType("application/problem+json;charset=UTF-8");
-                            json.writeValue(res.getOutputStream(),
-                                    GlobalExceptionHandler.problem(401, "UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục."));
-                        })
+                    res.setStatus(401);
+                    res.setContentType("application/problem+json;charset=UTF-8");
+                    json.writeValue(res.getOutputStream(),
+                            GlobalExceptionHandler.problem(401, "UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục."));
+                })
                         .accessDeniedHandler((req, res, ex) -> {
                             res.setStatus(403);
                             res.setContentType("application/problem+json;charset=UTF-8");

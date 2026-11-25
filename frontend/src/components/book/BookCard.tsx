@@ -1,7 +1,6 @@
 import { ShoppingCart, Check } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from 'antd';
-import { Rate } from 'antd';
+import { Button, Rate } from 'antd';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Book } from '../../types/book';
 import { useCart } from '../../hooks/useCart';
@@ -12,17 +11,17 @@ import { trackEvent } from '../../features/tracking/trackEvent';
 export default function BookCard({
   book,
   trackingSource,
+  recommendation = false,
 }: {
   book: Book;
   trackingSource?: 'CATALOG' | 'SEARCH' | 'CHAT';
+  recommendation?: boolean;
 }) {
   const [params] = useSearchParams();
   const trackingState = {
     trackingSource:
-      trackingSource ?? (params.get('q')?.trim() ? 'SEARCH' : 'CATALOG'),
-export default function BookCard({ book, recommendation = false }: { book: Book; recommendation?: boolean }) {
-  const [params] = useSearchParams();
-  const trackingState = { trackingSource: recommendation ? 'CHAT' : params.get('q')?.trim() ? 'SEARCH' : 'CATALOG' };
+      trackingSource ?? (recommendation ? 'CHAT' : params.get('q')?.trim() ? 'SEARCH' : 'CATALOG'),
+  };
   const trackRecommendation = () => {
     if (recommendation) void trackEvent({ eventId: crypto.randomUUID(), eventType: 'RECOMMENDATION_CLICK', bookId: book.id, source: 'CHAT' });
   };

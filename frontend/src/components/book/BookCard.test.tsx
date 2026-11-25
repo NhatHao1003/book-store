@@ -21,6 +21,7 @@ const book: Book = {
   accent: '#fff',
   stock: 1,
   rating: '4.5',
+  reviewCount: 3,
   tag: 'Sách mới',
 };
 
