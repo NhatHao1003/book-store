@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
+
 import java.time.*;
 import java.util.*;
 
@@ -22,12 +23,14 @@ public class TrackingService {
     private final int limit;
     // Fixed windows, bounded memory. Only the direct remote address is trusted (not X-Forwarded-For).
     private final Map<String, Bucket> buckets = new HashMap<>();
-    private record Bucket(long minute, int count) {}
+
+    private record Bucket(long minute, int count) {
+    }
 
     public TrackingService(ActivityEventRepository events, BookRepository books, PlatformTransactionManager manager,
-            @Value("${app.tracking.enabled:false}") boolean enabled,
-            @Value("${app.tracking.retention-days:90}") int retentionDays,
-            @Value("${app.tracking.rate-limit-per-minute:120}") int limit) {
+                           @Value("${app.tracking.enabled:false}") boolean enabled,
+                           @Value("${app.tracking.retention-days:90}") int retentionDays,
+                           @Value("${app.tracking.rate-limit-per-minute:120}") int limit) {
         this.events = events;
         this.books = books;
         this.enabled = enabled;
@@ -37,7 +40,10 @@ public class TrackingService {
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setTimeout(3);
     }
-    public boolean enabled() { return enabled; }
+
+    public boolean enabled() {
+        return enabled;
+    }
 
     public void validate(TrackingDtos.ClientEvent r) {
         if (!VisitorIdentity.isUuid(r.eventId()) || r.eventType() == null) invalid();
@@ -50,31 +56,37 @@ public class TrackingService {
             }
             case SEARCH_SUBMITTED -> {
                 if (r.bookId() != null || r.query() == null || r.query().strip().isEmpty()
-                        || r.query().strip().length() > 500 || !Set.of("keyword", "semantic").contains(Objects.toString(r.searchMode(), ""))) invalid();
+                        || r.query().strip().length() > 500 || !Set.of("keyword", "semantic").contains(Objects.toString(r.searchMode(), "")))
+                    invalid();
             }
             default -> invalid(); // Server events must never be accepted from the browser.
         }
     }
+
     private static void invalid() {
         throw new BusinessException(400, "INVALID_TRACKING_EVENT", "Sự kiện tracking không hợp lệ.");
     }
+
     public synchronized void quota(String visitor, String ip) {
         long minute = Instant.now().getEpochSecond() / 60;
         buckets.entrySet().removeIf(e -> e.getValue().minute() != minute);
         checkBucket("v:" + visitor, minute, limit);
         checkBucket("ip:" + ip, minute, limit * 5L);
     }
+
     private void checkBucket(String key, long minute, long max) {
         Bucket bucket = buckets.get(key);
         if (bucket != null && bucket.count() >= max || bucket == null && buckets.size() >= 20000)
             throw new BusinessException(429, "TRACKING_RATE_LIMIT", "Quá nhiều sự kiện. Vui lòng thử lại sau.");
         buckets.put(key, new Bucket(minute, bucket == null ? 1 : bucket.count() + 1));
     }
+
     @Scheduled(fixedDelay = 60000)
     public synchronized void pruneQuota() {
         long minute = Instant.now().getEpochSecond() / 60;
         buckets.entrySet().removeIf(e -> e.getValue().minute() != minute);
     }
+
     public void recordClient(TrackingDtos.ClientEvent r, TrackingDtos.Context context) {
         var event = create(r.eventType(), r.eventId().toLowerCase(Locale.ROOT), context, r.bookId(), null);
         event.query = r.query() == null ? null : r.query().strip();
@@ -82,18 +94,28 @@ public class TrackingService {
         event.source = r.source() != null ? r.source() : r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "SEARCH" : "CATALOG";
         safeRecord(event);
     }
+
     public void recordServer(ActivityEventType type, TrackingDtos.Context context, Integer bookId, Long orderId) {
         if (type != ActivityEventType.CART_ADD && type != ActivityEventType.ORDER_CREATED && type != ActivityEventType.CHAT_MESSAGE)
             throw new IllegalArgumentException("Expected server event");
         String id = type == ActivityEventType.ORDER_CREATED ? "ORDER_CREATED:" + Objects.requireNonNull(orderId) : UUID.randomUUID().toString();
-        safeRecord(create(type, id, context, bookId, orderId));
+        var event = create(type, id, context, bookId, orderId);
+        if (type == ActivityEventType.CHAT_MESSAGE) event.source = "CHAT";
+        safeRecord(event);
     }
+
     private ActivityEvent create(ActivityEventType type, String id, TrackingDtos.Context c, Integer bookId, Long orderId) {
         var event = new ActivityEvent();
-        event.eventId = id; event.eventType = type; event.visitorId = c.visitorId(); event.accountId = c.accountId();
-        event.bookId = bookId; event.orderId = orderId; event.createdAt = Instant.now();
+        event.eventId = id;
+        event.eventType = type;
+        event.visitorId = c.visitorId();
+        event.accountId = c.accountId();
+        event.bookId = bookId;
+        event.orderId = orderId;
+        event.createdAt = Instant.now();
         return event;
     }
+
     // Catch OUTSIDE execute: commit/flush failures have already rolled back the separate transaction.
     public void safeRecord(ActivityEvent event) {
         if (!enabled) return;
@@ -102,10 +124,12 @@ public class TrackingService {
         } catch (RuntimeException e) {
             // MariaDB duplicate key=1062; H2=23505. Other integrity errors must remain observable.
             for (Throwable cause = e; cause != null; cause = cause.getCause())
-                if (cause instanceof java.sql.SQLException sql && (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState()))) return;
+                if (cause instanceof java.sql.SQLException sql && (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState())))
+                    return;
             log.warn("Tracking write skipped ({})", e.getClass().getSimpleName());
         }
     }
+
     @Scheduled(cron = "0 0 3 * * *", zone = "Asia/Bangkok")
     public void cleanup() {
         if (!enabled) return;

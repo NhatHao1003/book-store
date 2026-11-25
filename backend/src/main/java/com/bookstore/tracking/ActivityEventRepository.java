@@ -2,6 +2,7 @@ package com.bookstore.tracking;
 
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -17,6 +18,35 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, Lo
     interface DailyRow { String getEventDay(); String getEventType(); long getTotal(); }
     interface BookRow { Integer getBookId(); String getTitle(); long getViews(); }
     interface QueryRow { String getQuery(); String getSearchMode(); long getTotal(); }
+    interface CountRow {
+        String getEventType();
+
+        long getTotal();
+    }
+
+    interface DailyRow {
+        String getEventDay();
+
+        String getEventType();
+
+        long getTotal();
+    }
+
+    interface BookRow {
+        Integer getBookId();
+
+        String getTitle();
+
+        long getViews();
+    }
+
+    interface QueryRow {
+        String getQuery();
+
+        String getSearchMode();
+
+        long getTotal();
+    }
 
     @Query(value = "SELECT event_type AS eventType, COUNT(*) AS total FROM activity_events WHERE created_at >= :start AND created_at < :end GROUP BY event_type", nativeQuery = true)
     List<CountRow> totals(@Param("start") Instant start, @Param("end") Instant end);
@@ -49,5 +79,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, Lo
                                           @Param("start") Instant start, @Param("end") Instant end);
 
     @Modifying @Query("delete from ActivityEvent e where e.createdAt < :cutoff")
+    @Modifying
+    @Query("delete from ActivityEvent e where e.createdAt < :cutoff")
     int deleteExpired(@Param("cutoff") Instant cutoff);
 }

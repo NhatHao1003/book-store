@@ -1,11 +1,13 @@
 import { ShoppingCart, Check } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from 'antd';
+import { Rate } from 'antd';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Book } from '../../types/book';
 import { useCart } from '../../hooks/useCart';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from './BookCover';
+import { trackEvent } from '../../features/tracking/trackEvent';
 
 export default function BookCard({
   book,
@@ -18,6 +20,11 @@ export default function BookCard({
   const trackingState = {
     trackingSource:
       trackingSource ?? (params.get('q')?.trim() ? 'SEARCH' : 'CATALOG'),
+export default function BookCard({ book, recommendation = false }: { book: Book; recommendation?: boolean }) {
+  const [params] = useSearchParams();
+  const trackingState = { trackingSource: recommendation ? 'CHAT' : params.get('q')?.trim() ? 'SEARCH' : 'CATALOG' };
+  const trackRecommendation = () => {
+    if (recommendation) void trackEvent({ eventId: crypto.randomUUID(), eventType: 'RECOMMENDATION_CLICK', bookId: book.id, source: 'CHAT' });
   };
   const { add, items, busy } = useCart();
   const [added, setAdded] = useState(false);
@@ -29,6 +36,8 @@ export default function BookCard({
         className="book-cover-link"
         to={`/books/${book.id}`}
         state={trackingState}
+        onClick={trackRecommendation}
+        onAuxClick={(e) => { if (e.button === 1) trackRecommendation(); }}
         aria-label={`Xem chi tiết ${book.title}`}
       >
         <div className="cover-wrap">
@@ -40,13 +49,16 @@ export default function BookCard({
         </div>
       </Link>
       <div className="rating">
-        <span>★★★★★</span> <small>{book.rating} · Độc giả đánh giá</small>
+        <Rate disabled allowHalf value={Number(book.rating)} style={{ fontSize: 13 }} />
+        <small>{book.reviewCount > 0 ? `${Number(book.rating).toFixed(1)} · ${book.reviewCount} đánh giá` : 'Chưa có đánh giá'}</small>
       </div>
       <h3 title={book.title}>
         <Link
           className="book-detail-link"
           to={`/books/${book.id}`}
           state={trackingState}
+          onClick={trackRecommendation}
+          onAuxClick={(e) => { if (e.button === 1) trackRecommendation(); }}
         >
           {book.title}
         </Link>

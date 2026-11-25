@@ -180,7 +180,7 @@ export default function ChatWidget() {
                       <div className="suggested-books-grid">
                         {msg.books.map((book) => (
                           <div key={book.id} className="suggested-book-item">
-                            <BookCard book={asBook(book)} />
+                            <BookCard book={asBook(book)} recommendation />
                           </div>
                         ))}
                       </div>
