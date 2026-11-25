@@ -26,6 +26,12 @@ USE `ecobook_db`;
 
 -- WARNING: Full reset script; running this deletes existing catalog/accounts/orders. Export any data you need first.
 -- 2. XÓA BẢNG CŨ THEO THỨ TỰ PHỤ THUỘC (NẾU ĐÃ TỒN TẠI)
+DROP TABLE IF EXISTS `cart_merge_receipts`;
+DROP TABLE IF EXISTS `cart_items`;
+DROP TABLE IF EXISTS `carts`;
+DROP TABLE IF EXISTS `book_reviews`;
+DROP TABLE IF EXISTS `activity_events`;
+DROP TABLE IF EXISTS `book_search_vectors_gemini`;
 DROP TABLE IF EXISTS `book_search_vectors`;
 DROP TABLE IF EXISTS `reviews`;
 DROP TABLE IF EXISTS `news`;

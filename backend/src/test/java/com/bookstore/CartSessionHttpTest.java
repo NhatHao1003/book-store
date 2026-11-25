@@ -27,6 +27,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,7 +62,7 @@ class CartSessionHttpTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"login", "register"})
-    void guestCartSurvivesAuthenticationUsingRealSessionCookies(String action) throws Exception {
+    void guestSnapshotMergesAndAccountCartSurvivesWithoutSessionCookies(String action) throws Exception {
         var book = seedBook();
         String email = UUID.randomUUID() + "@example.test";
         String password = "TestPass123";
@@ -82,29 +83,28 @@ class CartSessionHttpTest {
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
 
-        var initial = send(client, "GET", "/api/cart", null, null);
+        var initial = send(client, "POST", "/api/cart/guest/preview", Map.of("items", List.of()), null);
         assertEquals(200, initial.statusCode());
-        assertEquals(0, json.readTree(initial.body()).get("count").asInt());
-        String guestSession = sessionId(cookies);
-
-        var added = send(client, "POST", "/api/cart/items",
-                Map.of("bookId", book.id, "quantity", 2), null);
+        var added = send(client, "POST", "/api/cart/guest/items",
+                Map.of("items", List.of(), "bookId", book.id, "quantity", 2), null);
         assertEquals(200, added.statusCode());
         assertEquals(2, json.readTree(added.body()).get("count").asInt());
-
         Object credentials = action.equals("login")
                 ? new LoginRequest(email, password)
                 : new RegisterRequest("Session Test", email, "0912345678", password, password);
         var authenticated = send(client, "POST", "/api/auth/" + action, credentials, null);
         assertEquals(action.equals("login") ? 200 : 201, authenticated.statusCode());
-        assertFalse(guestSession.equals(sessionId(cookies)), "Authentication must rotate the session ID");
+
         String token = json.readTree(authenticated.body()).get("token").asText();
+        var merged = send(client, "POST", "/api/cart/merge", Map.of("mergeKey", UUID.randomUUID().toString(), "items",
+                List.of(Map.of("bookId", book.id, "quantity", 2))), token);
+        assertEquals(200, merged.statusCode());
 
         var profile = send(client, "GET", "/api/auth/me", null, token);
         assertEquals(200, profile.statusCode());
         assertEquals("CUSTOMER", json.readTree(profile.body()).get("role").asText());
 
-        var restored = send(client, "GET", "/api/cart", null, token);
+        var restored = send(HttpClient.newHttpClient(), "GET", "/api/cart", null, token);
         assertEquals(200, restored.statusCode());
         JsonNode cart = json.readTree(restored.body());
         assertEquals(2, cart.get("count").asInt());
@@ -112,18 +112,9 @@ class CartSessionHttpTest {
         assertEquals(2, cart.get("items").get(0).get("quantity").asInt());
         assertEquals(300000, cart.get("subtotal").asInt());
 
-        // Model a guest read that reaches Tomcat only after the login rotation.
-        // Its Set-Cookie would replace the browser's valid cart cookie if the
-        // frontend allowed that obsolete request to finish.
-        var staleRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/cart"))
-                .timeout(Duration.ofSeconds(10))
-                .header("Cookie", "JSESSIONID=" + guestSession)
-                .GET().build();
-        var staleResponse = HttpClient.newHttpClient().send(staleRequest, HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, staleResponse.statusCode());
-        assertEquals(0, json.readTree(staleResponse.body()).get("count").asInt());
-        assertTrue(staleResponse.headers().firstValue("Set-Cookie").isPresent(),
-                "An obsolete guest session ID can produce a new empty session cookie");
+        var anonymous = send(HttpClient.newHttpClient(), "GET", "/api/cart", null, null);
+        assertEquals(401, anonymous.statusCode());
+
     }
 
     private Book seedBook() {

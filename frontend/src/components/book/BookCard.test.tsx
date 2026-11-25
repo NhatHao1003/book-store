@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import BookCard from './BookCard';
 import type { Book } from '../../types/book';
 
@@ -21,6 +27,7 @@ const book: Book = {
   accent: '#fff',
   stock: 1,
   rating: '4.5',
+  reviewCount: 2,
   tag: 'Sách mới',
 };
 
@@ -41,8 +48,19 @@ it('overrides search tracking source on both detail links when requested', async
   render(
     <MemoryRouter initialEntries={['/?q=Java']}>
       <Routes>
-        <Route path="/" element={<BookCard book={book} trackingSource="CATALOG" />} />
-        <Route path="/books/:id" element={<DetailSource />} />
+        <Route
+          path="/"
+          element={
+            <BookCard
+              book={book}
+              trackingSource="CATALOG"
+            />
+          }
+        />
+        <Route
+          path="/books/:id"
+          element={<DetailSource />}
+        />
       </Routes>
     </MemoryRouter>,
   );

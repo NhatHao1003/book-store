@@ -6,12 +6,12 @@ Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API d�
 
 1. Dùng database MariaDB 11.8.9 `ecobook_db` đã được khởi tạo. [database.sql](database.sql) hiện gồm schema nghiệp vụ, 84 sách mẫu và bảng `book_search_vectors` rỗng. Chỉ dùng khi chuẩn bị database mới có thể xóa dữ liệu: **đây là script reset**, gồm đơn/tài khoản và vector nếu đã tồn tại. Không chạy lại khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này.
 2. Sao chép `.env.example` thành `.env` trong `backend`, điền `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và `JWT_SECRET` (ngẫu nhiên ít nhất 32 byte). `application.yml` nạp `.env` khi chạy từ thư mục `backend`; không cần plugin IntelliJ. Dùng cú pháp Java properties: không bọc giá trị bằng dấu nháy, viết `\\` cho một dấu `\`. Có thể ghi đè bằng environment hoặc `application.properties` local được ignore. Giữ cấu hình DB/JWT đang dùng; không có khóa JWT mặc định dùng chung.
-3. Trước khi khởi động backend mới, chạy migration bổ sung V3 tracking và [V4 review](src/main/resources/db/migration/V4__book_reviews.sql) trên DB đã chọn; không dùng database.sql reset. V4 giữ review cũ và tính lại rating/count từ review thực tế, không tạo bảng backup rating riêng. Dữ liệu 25 đánh giá cho 10 sách có ở [book_reviews_demo.sql](src/main/resources/db/seed/book_reviews_demo.sql), chạy riêng sau V4 nếu cần demo. Xem [hướng dẫn đánh giá sách](../BOOK_REVIEWS_GUIDE.md). Sau đó chạy từ thư mục `backend`: `mvn spring-boot:run`, hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1` (tìm Maven trong PATH/IntelliJ).
+3. Database mới: từ thư mục gốc repository, dùng MariaDB CLI chạy `SOURCE backend/scripts/bootstrap.sql;` (có reset, chỉ dùng DB mới). Script chạy V2–V7 đúng thứ tự, tài khoản V6 trước review V7. Database đang dùng: backup, chạy migration còn thiếu, bắt buộc V5 cho giỏ; V6/V7 là dữ liệu demo, kiểm tra báo cáo xung đột trước khi dùng. Không nhập trực tiếp export book_reviews.sql. Backend không tự chạy migration. Từ backend chạy `mvn spring-boot:run` hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
 4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` và `/files` sang `localhost:8082`. Dùng nhất quán một hostname frontend để giữ cookie phiên. Nếu đổi cổng backend, đặt `API_PROXY_TARGET=http://localhost:PORT_MOI` cho Vite.
 
 Backend mặc định kết nối `localhost:3306/ecobook_db`, không tạo/chỉnh schema (`ddl-auto=validate`, SQL init off). Env có thể thay đổi: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (tối thiểu 32 byte), `PORT`, `FRONTEND_ORIGINS`, `COOKIE_SECURE`.
 
-Seed có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 2 tài khoản lịch sử BLOCKED, 1 đơn mẫu DELIVERED, 1 review và 4 tin. Hai tài khoản mẫu không có mật khẩu đăng nhập. **Tạo Customer mới bằng giao diện đăng ký**. Không có mật khẩu Admin mặc định; nếu cần, đặt `ADMIN_EMAIL` và `ADMIN_PASSWORD` (8+ ký tự) khi khởi động để tạo Admin đầu tiên. Admin không được đặt hàng.
+Baseline có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 2 tài khoản lịch sử BLOCKED, 1 đơn mẫu DELIVERED, 1 review và 4 tin. Sau bootstrap V6/V7, tổng cộng có 27 tài khoản và 26 review. Hai tài khoản mẫu không có mật khẩu đăng nhập. **Tạo Customer mới bằng giao diện đăng ký**. Không có mật khẩu Admin mặc định; nếu cần, đặt `ADMIN_EMAIL` và `ADMIN_PASSWORD` (8+ ký tự) khi khởi động để tạo Admin đầu tiên. Admin không được đặt hàng.
 
 ## API đã triển khai
 
@@ -33,7 +33,7 @@ Seed có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 2 t�
 | POST | `/api/auth/login` | email/password → JWT + user |
 | GET | `/api/auth/me` | Bearer JWT, không trả hash |
 | POST | `/api/auth/logout` | Thu hồi mọi token hiện hành của tài khoản, invalidate session |
-| GET | `/api/cart` | Cookie JSESSIONID; giá/tồn lấy DB |
+| GET | `/api/cart` | JWT; giỏ tài khoản trong MariaDB, giá/tồn lấy DB |
 | POST | `/api/cart/items` | bookId, quantity; cộng vào giỏ |
 | PUT | `/api/cart/items/{id}` | quantity; thay số lượng |
 | DELETE | `/api/cart/items/{id}` | Xóa sách |
@@ -127,3 +127,11 @@ Chạy `src/main/resources/db/migration/V3__activity_events.sql` trên database 
 GET `/api/recommendations` là API độc lập với catalog/search. Request chỉ đọc `preferredCategoryIds` (tối đa 3 ID hợp lệ); từ khóa, giá, tồn kho, sort và page không tác động kết quả. Gợi ý dùng catalog ACTIVE còn hàng; khi tracking bật, tài khoản hiện tại có thể bổ sung tối đa 100 sách nguồn đã group trong 30 ngày. Cần bảng `activity_events` từ V3; tracking tắt hoặc khách chưa đăng nhập vẫn dùng được sở thích và danh sách khám phá. Xem [hướng dẫn tính năng](../docs/RECOMMENDATIONS_GUIDE.md).
 
 Tính điểm: `10 × khớp thể loại yêu thích + 2 × tổng trọng số cùng thể loại + tổng trọng số cùng tác giả`; BOOK_VIEW có trọng số 1, CART_ADD có trọng số tối đa 3 cho mỗi sách nguồn. Sách nguồn bị loại khỏi ứng viên. Thứ tự hòa điểm: bestseller, rating giảm dần, ID tăng dần. API không đọc đơn hàng, visitor history, không ghi sự kiện, không gọi AI và trả `Cache-Control: private, no-store`.
+
+### API giỏ khách và gộp giỏ
+
+- POST `/api/cart/guest/preview`: `{items:[{bookId,quantity}]}` → CartResponse; không lưu giỏ khách DB.
+- POST `/api/cart/guest/items`: `{items,bookId,quantity}` → CartResponse; ghi CART_ADD sau kiểm tra thành công.
+- POST `/api/cart/merge`: JWT CUSTOMER, `{mergeKey,items}` → `{cart,mergeKey,mergedBookCount,skippedItems}`; cùng key/payload không cộng lại.
+- API `/api/cart` và sửa/xóa item yêu cầu đăng nhập. Mã giảm giá/đặt hàng vẫn chỉ CUSTOMER.
+- Không dùng session cũ làm nguồn giỏ; xem [hướng dẫn](../docs/PERSISTENT_CARTS.md).

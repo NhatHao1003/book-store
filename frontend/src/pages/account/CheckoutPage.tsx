@@ -45,7 +45,8 @@ const schema = z.object({
 type CheckoutForm = z.infer<typeof schema>;
 
 export default function CheckoutPage() {
-  const { items, count, cart, refresh, loading, error } = useCart();
+  const { items, count, cart, refresh, loading, error, mergePending } =
+    useCart();
   const navigate = useNavigate();
   const user = useAppSelector((s) => s.auth.user);
   const token = useAppSelector((s) => s.auth.token);
@@ -73,7 +74,8 @@ export default function CheckoutPage() {
       });
   }, [user, reset]);
   const onSubmit = async (data: CheckoutForm) => {
-    if (!items.length || !user || user.role !== 'CUSTOMER') return;
+    if (mergePending || !items.length || !user || user.role !== 'CUSTOMER')
+      return;
     setSubmitError('');
     try {
       const { data: receipt } = await axiosClient.post<OrderReceipt>(
@@ -91,6 +93,7 @@ export default function CheckoutPage() {
       );
       await refresh();
       void client.invalidateQueries({ queryKey: ['books'] });
+      void client.invalidateQueries({ queryKey: ['recommendations'] });
       navigate('/checkout/success?order=' + receipt.id, {
         state: receipt,
         replace: true,
@@ -100,7 +103,7 @@ export default function CheckoutPage() {
       void refresh();
     }
   };
-  if (loading || error) return null;
+  if (loading || error || mergePending) return null;
   if (!token || !user)
     return (
       <main className="container inner-page empty-state panel">

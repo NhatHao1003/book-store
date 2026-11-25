@@ -14,8 +14,20 @@ export interface Auth {
   user: Account;
 }
 
-const initialState: { token: string | null; user: Account | null; bootstrapError?: boolean } = {
-  token: localStorage.getItem('ecobook-token'),
+function savedToken() {
+  try {
+    return localStorage.getItem('ecobook-token');
+  } catch {
+    return null;
+  }
+}
+
+const initialState: {
+  token: string | null;
+  user: Account | null;
+  bootstrapError?: boolean;
+} = {
+  token: savedToken(),
   user: null,
 };
 
@@ -37,10 +49,13 @@ const slice = createSlice({
       state.token = null;
       state.user = null;
     },
-    authLoadFailed(state) { state.bootstrapError = true; },
+    authLoadFailed(state) {
+      state.bootstrapError = true;
+    },
   },
 });
 
-export const { authenticated, userLoaded, signedOut, authLoadFailed } = slice.actions;
+export const { authenticated, userLoaded, signedOut, authLoadFailed } =
+  slice.actions;
 
 export default slice.reducer;

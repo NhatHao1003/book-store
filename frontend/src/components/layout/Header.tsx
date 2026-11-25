@@ -80,12 +80,13 @@ export default function Header() {
   const client = useQueryClient();
   const logout = async () => {
     try {
+      await client.cancelQueries({ queryKey: ['cart'] });
       await axiosClient.post('/auth/logout');
       await client.cancelQueries({ queryKey: ['recommendations'] });
       dispatch(signedOut());
       client.removeQueries({ queryKey: ['recommendations'] });
       client.removeQueries({ queryKey: ['order'] });
-      void client.resetQueries({ queryKey: ['cart'] });
+      client.removeQueries({ queryKey: ['cart'] });
       navigate('/');
     } catch (e) {
       message.error(apiError(e));
@@ -167,7 +168,14 @@ export default function Header() {
                   message.info('Vui lòng nhập nhu cầu tìm sách.');
                   return;
                 }
-                if (query.trim()) void trackEvent({ eventId: crypto.randomUUID(), eventType: 'SEARCH_SUBMITTED', query: query.trim(), searchMode: mode, source: 'SEARCH' });
+                if (query.trim())
+                  void trackEvent({
+                    eventId: crypto.randomUUID(),
+                    eventType: 'SEARCH_SUBMITTED',
+                    query: query.trim(),
+                    searchMode: mode,
+                    source: 'SEARCH',
+                  });
                 const next = new URLSearchParams(
                   pathname === '/' ? params : undefined,
                 );
@@ -265,7 +273,9 @@ export default function Header() {
             <a href="/#catalog">Sách mới phát hành</a>
             <NavLink to="/cart">Giỏ hàng</NavLink>
             <NavLink to="/checkout">Thanh toán</NavLink>
-            {user?.role === 'ADMIN' && <Link to="/admin/books">Quản trị cửa hàng</Link>}
+            {user?.role === 'ADMIN' && (
+              <Link to="/admin/books">Quản trị cửa hàng</Link>
+            )}
             {user ? (
               <button
                 className="auth-nav"

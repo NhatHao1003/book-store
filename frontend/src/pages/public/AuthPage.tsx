@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAppDispatch } from '../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { authenticated, type Auth } from '../../store/authSlice';
 import { axiosClient, apiError } from '../../api/axiosClient';
 import { useCart } from '../../hooks/useCart';
+import { skipAdminMerge } from '../../features/cart/guestCart';
 
 type Values = {
   fullName: string;
@@ -30,24 +31,37 @@ export default function AuthPage({
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { refresh } = useCart();
+  const { refresh, prepareAuthentication, finishAuthentication, mergePending } =
+    useCart();
+  const authUser = useAppSelector((s) => s.auth.user);
   const client = useQueryClient();
   const requestedRedirect = params.get('redirect') ?? '';
-  const redirect = requestedRedirect === '/checkout' || /^\/books\/[1-9]\d*(#book-reviews)?$/.test(requestedRedirect) ? requestedRedirect : '/';
+  const redirect =
+    requestedRedirect === '/checkout' ||
+    /^\/books\/[1-9]\d*(#book-reviews)?$/.test(requestedRedirect)
+      ? requestedRedirect
+      : '/';
   const submit = async (values: Values) => {
     setError('');
     try {
-      // Stop guest-session requests before the server rotates the session ID.
+      prepareAuthentication();
       await client.cancelQueries({ queryKey: ['cart'] });
       const { data } = await axiosClient.post<Auth>(
         `/auth/${registerMode ? 'register' : 'login'}`,
         values,
       );
       dispatch(authenticated(data));
-      await refresh({ throwOnError: true });
-      navigate(redirect, { replace: true });
+      await finishAuthentication(data.user);
+      navigate(data.user.role === 'ADMIN' ? '/admin' : redirect, {
+        replace: true,
+      });
     } catch (e) {
       setError(apiError(e));
+      try {
+        skipAdminMerge();
+      } catch {
+        /* The cart status retains the storage error. */
+      }
       void refresh();
     }
   };
@@ -57,6 +71,23 @@ export default function AuthPage({
         <span className="eyebrow">CHÀO BẠN ĐẾN ECOBOOK</span>
         <h1>{registerMode ? 'Tạo tài khoản đọc sách' : 'Đăng nhập EcoBook'}</h1>
         <p>Giỏ sách của bạn được giữ nguyên khi đăng nhập.</p>
+        {authUser && (
+          <button
+            className="button"
+            onClick={async () => {
+              try {
+                await finishAuthentication(authUser);
+                navigate(authUser.role === 'ADMIN' ? '/admin' : redirect, {
+                  replace: true,
+                });
+              } catch (e) {
+                setError(apiError(e));
+              }
+            }}
+          >
+            {mergePending ? 'Thử gộp giỏ lại' : 'Tiếp tục'}
+          </button>
+        )}
         <form
           onSubmit={handleSubmit(submit)}
           className={`

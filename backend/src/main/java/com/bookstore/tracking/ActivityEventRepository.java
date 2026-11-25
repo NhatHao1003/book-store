@@ -14,10 +14,6 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, Lo
         Integer getWeight();
     }
 
-    interface CountRow { String getEventType(); long getTotal(); }
-    interface DailyRow { String getEventDay(); String getEventType(); long getTotal(); }
-    interface BookRow { Integer getBookId(); String getTitle(); long getViews(); }
-    interface QueryRow { String getQuery(); String getSearchMode(); long getTotal(); }
     interface CountRow {
         String getEventType();
 
@@ -78,7 +74,6 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, Lo
     List<InterestRow> recentBookInterests(@Param("accountId") Long accountId,
                                           @Param("start") Instant start, @Param("end") Instant end);
 
-    @Modifying @Query("delete from ActivityEvent e where e.createdAt < :cutoff")
     @Modifying
     @Query("delete from ActivityEvent e where e.createdAt < :cutoff")
     int deleteExpired(@Param("cutoff") Instant cutoff);
