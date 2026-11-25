@@ -19,7 +19,7 @@ public final class ApiDtos {
     public record BookResponse(Integer id, String title, String author, String publisher, String category,
                                Integer categoryId, BigDecimal price, BigDecimal originalPrice, int stock,
                                String coverUrl,
-                               BigDecimal rating, String description, boolean bestseller, boolean newRelease) {
+                               BigDecimal rating, String description, boolean bestseller, boolean newRelease, int reviewCount) {
     }
 
     public record RegisterRequest(@NotBlank @Size(max = 150) String fullName,

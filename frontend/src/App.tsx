@@ -15,6 +15,7 @@ import RouteScroll from './components/common/RouteScroll';
 import ChatWidget from './features/chat/ChatWidget';
 import AdminRoute from './features/tracking/AdminRoute';
 import AnalyticsPage from './features/tracking/AnalyticsPage';
+import AdminReviewsPage from './features/reviews/AdminReviewsPage';
 
 import AdminLayout from './features/admin/AdminLayout';
 import BooksPage from './features/admin/BooksPage';
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="orders" element={<OrdersPage />} />
             <Route path="ai" element={<AiPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
+            <Route path="reviews" element={<AdminReviewsPage />} />
           </Route>
           <Route element={<StorefrontLayout />}>
           <Route

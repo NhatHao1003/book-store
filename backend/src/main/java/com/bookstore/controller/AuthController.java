@@ -21,7 +21,7 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(Authentication current, @Valid @RequestBody RegisterRequest r,
-                                 HttpServletRequest request) {
+            HttpServletRequest request) {
         if (current != null)
             throw new BusinessException(409, "ALREADY_AUTHENTICATED", "Bạn đã đăng nhập.");
         var result = auth.register(r);

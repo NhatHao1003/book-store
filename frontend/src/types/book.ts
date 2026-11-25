@@ -10,6 +10,7 @@ export interface Book {
   accent: string;
   stock: number;
   rating: string;
+  reviewCount: number;
   tag: string;
   coverUrl?: string;
 }

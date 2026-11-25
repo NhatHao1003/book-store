@@ -7,7 +7,11 @@ import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.search.SemanticSearchService;
 import com.bookstore.service.BookService;
+import com.bookstore.tracking.ActivityEventType;
+import com.bookstore.tracking.TrackingService;
+import com.bookstore.tracking.VisitorIdentity;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,12 +32,16 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Service điều phối hội thoại AI Chat:
  * - Kiểm tra cờ bật/tắt và tính khả dụng của ChatClient.
- * - Quản lý conversationId và xác thực owner (khách ẩn danh vs tài khoản đăng nhập) trong session.
+ * - Quản lý conversationId và xác thực owner (khách ẩn danh vs tài khoản đăng
+ * nhập) trong session.
  * - Kiểm tra rate limit (tối đa 20 lượt / 10 phút).
- * - Sử dụng lock riêng theo từng conversation (tránh xử lý đồng thời, không khóa HttpSession).
- * - Quản lý memory: tạo snapshot trước request và rollback nếu provider gặp sự cố.
+ * - Sử dụng lock riêng theo từng conversation (tránh xử lý đồng thời, không
+ * khóa HttpSession).
+ * - Quản lý memory: tạo snapshot trước request và rollback nếu provider gặp sự
+ * cố.
  * - Điều phối gọi Gemini ChatModel với BookTools.
- * - Đọc lại sách thật từ database bằng transaction ngắn độc lập sau khi model trả lời.
+ * - Đọc lại sách thật từ database bằng transaction ngắn độc lập sau khi model
+ * trả lời.
  */
 @Service
 public class ChatService {
@@ -51,6 +59,8 @@ public class ChatService {
     private final ChatRateLimiter rateLimiter;
     private final ChatConfiguration.Properties properties;
     private final TransactionTemplate readTemplate;
+    private final TrackingService tracking;
+    private final VisitorIdentity visitors;
     private final com.bookstore.ai.AiStatusService aiStatus;
 
     // Quản lý lock riêng theo từng conversationId
@@ -65,7 +75,12 @@ public class ChatService {
             CatalogMapper catalogMapper,
             ChatRateLimiter rateLimiter,
             ChatConfiguration.Properties properties,
-            PlatformTransactionManager transactionManager,com.bookstore.ai.AiStatusService aiStatus) {
+            PlatformTransactionManager transactionManager,
+            TrackingService tracking, VisitorIdentity visitors,
+            com.bookstore.ai.AiStatusService aiStatus) {
+        this.aiStatus = aiStatus;
+        this.tracking = tracking;
+        this.visitors = visitors;
         this.chatClient = chatClients.getIfAvailable();
         this.chatMemory = chatMemories.getIfAvailable();
         this.semanticSearch = semanticSearch;
@@ -76,7 +91,6 @@ public class ChatService {
         this.properties = properties;
         this.readTemplate = new TransactionTemplate(transactionManager);
         this.readTemplate.setReadOnly(true);
-        this.aiStatus=aiStatus;
     }
 
     /**
@@ -86,7 +100,7 @@ public class ChatService {
             ChatDtos.ChatRequest request,
             HttpSession session,
             Authentication auth,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
 
         // 1. Kiểm tra chat đã bật và ChatClient khả dụng
         if (!properties.enabled() || chatClient == null) {
@@ -99,7 +113,8 @@ public class ChatService {
         rateLimiter.checkLimit(session.getId());
         rateLimiter.checkLimit(clientIp);
 
-        // 3. Xác định conversationId và kiểm tra owner (tránh lẫn lộn phiên giữa các tài khoản)
+        // 3. Xác định conversationId và kiểm tra owner (tránh lẫn lộn phiên giữa các
+        // tài khoản)
         String conversationId = resolveConversationId(session, auth);
 
         // 4. Lấy lock của conversation; nếu đang bận thì trả 429 CHAT_BUSY
@@ -109,51 +124,65 @@ public class ChatService {
                     "Hội thoại đang xử lý một câu hỏi khác. Vui lòng chờ trong giây lát.");
         }
 
-        // 5. Lưu snapshot bộ nhớ hội thoại để khôi phục nếu lời gọi model thất bại
-        List<Message> memorySnapshot = chatMemory != null
-                ? new ArrayList<>(chatMemory.get(conversationId))
-                : List.of();
-
-        BookTools bookTools = new BookTools(semanticSearch, bookService);
-
         try {
-            // 6. Gọi ChatClient (Gemini) cùng tools và memory advisor
-            String userMessage = request.message().trim();
-            String aiMessage;
-            try {
-                aiMessage = chatClient.prompt()
-                        .user(userMessage)
-                        .tools(bookTools)
-                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
-                        .call()
-                        .content();
-                aiStatus.success("CHAT");
-            } catch (RuntimeException e) {
-                if (!(e instanceof BusinessException) && !(e instanceof BookTools.ToolCallLimitException)) {
-                    aiStatus.failure("CHAT", "CHAT_UNAVAILABLE");
+            // Count accepted requests, including provider failures; never store message
+            // text.
+            // Identity and persistence failures must not interrupt the chat flow.
+            if (tracking.enabled()) {
+                try {
+                    tracking.recordServer(ActivityEventType.CHAT_MESSAGE,
+                            visitors.resolve(httpRequest, httpResponse, auth), null, null);
+                } catch (RuntimeException e) {
+                    log.warn("Chat tracking skipped ({})", e.getClass().getSimpleName());
                 }
-                throw e;
             }
 
-            // 7. Đọc lại danh sách sách thật từ DB trong transaction ngắn độc lập
-            List<BookResponse> books = fetchVerifiedBooks(bookTools.getMentionedBookIds());
+            // 5. Lưu snapshot bộ nhớ hội thoại để khôi phục nếu lời gọi model thất bại
+            List<Message> memorySnapshot = chatMemory != null
+                    ? new ArrayList<>(chatMemory.get(conversationId))
+                    : List.of();
 
-            // 8. Tạo messageId cho response
-            String messageId = UUID.randomUUID().toString();
-            return new ChatDtos.ChatResponse(messageId, aiMessage != null ? aiMessage : "", books);
+            BookTools bookTools = new BookTools(semanticSearch, bookService);
 
-        } catch (BookTools.ToolCallLimitException e) {
-            rollbackMemory(conversationId, memorySnapshot);
-            throw new BusinessException(503, "CHAT_TOOL_LIMIT",
-                    "Yêu cầu cần quá nhiều bước tra cứu sách. Vui lòng đặt câu hỏi cụ thể hơn.");
-        } catch (BusinessException e) {
-            rollbackMemory(conversationId, memorySnapshot);
-            throw e;
-        } catch (Exception e) {
-            rollbackMemory(conversationId, memorySnapshot);
-            log.error("Lỗi khi xử lý hội thoại AI chat: {}", e.getMessage());
-            throw new BusinessException(503, "CHAT_UNAVAILABLE",
-                    "Dịch vụ tư vấn AI tạm thời gián đoạn. Vui lòng thử lại sau.");
+            try {
+                // 6. Gọi ChatClient (Gemini) cùng tools và memory advisor
+                String userMessage = request.message().trim();
+                String aiMessage;
+                try {
+                    aiMessage = chatClient.prompt()
+                            .user(userMessage)
+                            .tools(bookTools)
+                            .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                            .call()
+                            .content();
+                    aiStatus.success("CHAT");
+                } catch (RuntimeException e) {
+                    if (!(e instanceof BusinessException) && !(e instanceof BookTools.ToolCallLimitException)) {
+                        aiStatus.failure("CHAT", "CHAT_UNAVAILABLE");
+                    }
+                    throw e;
+                }
+
+                // 7. Đọc lại danh sách sách thật từ DB trong transaction ngắn độc lập
+                List<BookResponse> books = fetchVerifiedBooks(bookTools.getMentionedBookIds());
+
+                // 8. Tạo messageId cho response
+                String messageId = UUID.randomUUID().toString();
+                return new ChatDtos.ChatResponse(messageId, aiMessage != null ? aiMessage : "", books);
+
+            } catch (BookTools.ToolCallLimitException e) {
+                rollbackMemory(conversationId, memorySnapshot);
+                throw new BusinessException(503, "CHAT_TOOL_LIMIT",
+                        "Yêu cầu cần quá nhiều bước tra cứu sách. Vui lòng đặt câu hỏi cụ thể hơn.");
+            } catch (BusinessException e) {
+                rollbackMemory(conversationId, memorySnapshot);
+                throw e;
+            } catch (Exception e) {
+                rollbackMemory(conversationId, memorySnapshot);
+                log.error("Lỗi khi xử lý hội thoại AI chat: {}", e.getMessage());
+                throw new BusinessException(503, "CHAT_UNAVAILABLE",
+                        "Dịch vụ tư vấn AI tạm thời gián đoạn. Vui lòng thử lại sau.");
+            }
         } finally {
             lock.unlock();
         }
@@ -164,9 +193,10 @@ public class ChatService {
      * Nếu người dùng đăng nhập hoặc đổi tài khoản, xóa memory cũ và cấp ID mới.
      */
     private String resolveConversationId(HttpSession session, Authentication auth) {
-        String currentOwner = (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Number principal)
-                ? principal.toString()
-                : "anonymous";
+        String currentOwner = (auth != null && auth.isAuthenticated()
+                && auth.getPrincipal() instanceof Number principal)
+                        ? principal.toString()
+                        : "anonymous";
 
         String savedOwner = (String) session.getAttribute(CONVERSATION_OWNER_ATTR);
         String conversationId = (String) session.getAttribute(CONVERSATION_ID_ATTR);

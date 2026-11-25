@@ -42,7 +42,7 @@ npm.cmd install
 npm.cmd run dev
 ~~~
 
-Cần bật backend với database đã khởi tạo trước; xem [hướng dẫn chạy chung](../README.md). Chỉ dùng `backend/database.sql` khi chuẩn bị database có thể reset, không chạy lại trên dữ liệu cần giữ. Vite proxy /api tới http://localhost:8080, Axios withCredentials=true gửi JSESSIONID; header Bearer lấy từ auth Redux. TanStack Query quản lý server state; không lưu giỏ trong localStorage. Chỉ token đăng nhập được lưu localStorage.
+Cần bật backend với database đã khởi tạo và chạy V3/V4 trước; xem [hướng dẫn chạy chung](../README.md). Chỉ dùng `backend/database.sql` khi chuẩn bị database mới có thể reset, không chạy lại trên dữ liệu cần giữ. Vite proxy /api và /files tới http://localhost:8082; có thể đổi bằng API_PROXY_TARGET trong frontend/.env.local. Axios withCredentials=true gửi JSESSIONID; header Bearer lấy từ auth Redux. TanStack Query quản lý server state; không lưu giỏ trong localStorage. Chỉ token đăng nhập được lưu localStorage.
 
 Luồng: duyệt/tìm/lọc/sắp xếp catalog phân trang server → thêm giỏ → đăng ký/đăng nhập Customer → checkout → nhập người nhận và xác nhận → đặt COD → đọc lại đơn thật bằng API. Admin không được đặt hàng. Giỏ giữ qua reload/login, bị hủy khi logout hoặc hết session; giá/tồn và tổng đều do server xác định. Không tự fallback mô phỏng khi backend lỗi.
 
@@ -50,11 +50,13 @@ Request đọc giỏ dùng tín hiệu hủy của TanStack Query. Trước đă
 
 Routes: /, /cart, /login, /register, /checkout, /checkout/success?order={id}. Trang thành công gọi GET /api/orders/{id} và yêu cầu tài khoản sở hữu đơn. Tài khoản mẫu lịch sử trong SQL bị khóa; hãy đăng ký tài khoản mới để thử.
 
-Ô tìm kiếm có hai mode keyword và semantic, q tối đa 500 ký tự. Message lấy từ metadata `search` của API; lỗi AI không tự đổi sang keyword. Backend dùng Spring AI + Gemini + MariaDB Vector, xem `../backend/README.md`. Frontend chỉ gọi API catalog, không gọi Google hoặc giữ khóa provider.
+Ô tìm kiếm hỗ trợ nhập tên/tác giả hoặc mô tả nhu cầu; q tối đa 500 ký tự. Keyword và semantic là hai chế độ độc lập, không tự fallback. Nhấn tìm lại cùng câu sẽ làm mới query; đổi sort giữ q và reset page. Message trong kết quả lấy từ metadata `search` của API. Semantic dùng Spring AI + Gemini + MariaDB Vector; cấu hình xem [backend/README.md](../backend/README.md). Frontend chỉ gọi API catalog, không gọi trực tiếp provider hoặc giữ khóa AI. Trang chủ mặc định `sort=featured`, xếp sách nổi bật theo tương tác/đơn trong 30 ngày; công thức và hướng dẫn review/rating nằm ở [README chung](../README.md).
 
 Header chính và thanh điều hướng được ghim khi cuộn. Gửi form tìm kiếm bằng nút hoặc Enter sẽ cuộn tới catalog, kể cả tìm lại cùng câu. Chiều cao header được đo để bù vị trí anchor trên desktop/mobile; cuộn mượt tôn trọng thiết lập giảm chuyển động của người dùng. Dải thông báo trên header cuộn bình thường.
 
 Header dùng bố cục compact: logo nhỏ, ẩn tagline/nhãn giỏ phụ, padding thấp và nav một hàng có thể cuộn ngang. Chữ input giữ 16px, control cao tối thiểu 44px. Style compact được scope `.site-header` để logo footer giữ nguyên.
+
+Home có khung “Dành cho bạn” bên dưới toàn bộ danh mục/kết quả và phân trang, trước reading banner. Module tại `src/features/recommendations` có query key/API riêng, lưu tối đa ba thể loại trong localStorage theo scope guest/tài khoản và dùng lại BookCard; khung không nhận bộ lọc URL. Logout thành công hủy và xóa riêng cache gợi ý. Xem [hướng dẫn gợi ý](../docs/RECOMMENDATIONS_GUIDE.md).
 
 Mã seed ECO10 giảm 10% (tối đa 30.000₫) từ 150.000₫; SACH20K giảm 20.000₫ từ 200.000₫. Mọi validation/promotion/tổng tiền chính thức được thực hiện tại server, không mã hóa ưu đãi trong UI.
 

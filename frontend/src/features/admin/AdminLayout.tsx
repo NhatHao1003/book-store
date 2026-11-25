@@ -8,7 +8,7 @@ import { signedOut } from '../../store/authSlice';
 import { apiError, axiosClient } from '../../api/axiosClient';
 import './admin.css';
 
-const links = [{ to: '/admin/books', label: 'Sách', icon: BookOpen }, { to: '/admin/accounts', label: 'Tài khoản', icon: Users }, { to: '/admin/orders', label: 'Đơn hàng', icon: Package }, { to: '/admin/ai', label: 'Tích hợp AI', icon: Plug }, { to: '/admin/analytics', label: 'Thống kê', icon: ChartNoAxesCombined }];
+const links = [{ to: '/admin/books', label: 'Sách', icon: BookOpen }, { to: '/admin/accounts', label: 'Tài khoản', icon: Users }, { to: '/admin/orders', label: 'Đơn hàng', icon: Package }, { to: '/admin/ai', label: 'Tích hợp AI', icon: Plug }, { to: '/admin/analytics', label: 'Thống kê', icon: ChartNoAxesCombined }, { to: '/admin/reviews', label: 'Đánh giá sách', icon: BookOpen }];
 export default function AdminLayout() {
   const user = useAppSelector(s => s.auth.user);
   const dispatch = useAppDispatch();
@@ -18,7 +18,7 @@ export default function AdminLayout() {
   const [leaving, setLeaving] = useState(false);
   async function logout() {
     setLeaving(true); setError('');
-    try { await axiosClient.post('/auth/logout'); dispatch(signedOut()); client.removeQueries({ queryKey: ['admin'] }); client.removeQueries({ queryKey: ['order'] }); void client.resetQueries({ queryKey: ['cart'] }); navigate('/'); }
+    try { await axiosClient.post('/auth/logout'); await client.cancelQueries({ queryKey: ['recommendations'] }); dispatch(signedOut()); client.removeQueries({ queryKey: ['recommendations'] }); client.removeQueries({ queryKey: ['admin'] }); client.removeQueries({ queryKey: ['order'] }); void client.resetQueries({ queryKey: ['cart'] }); navigate('/'); }
     catch (e) { setError(apiError(e)); } finally { setLeaving(false); }
   }
   return <div className="admin-workspace"><header className="admin-header"><div className="admin-brand"><Logo /><span className="admin-header-label">GÓC QUẢN TRỊ</span></div><div className="admin-user"><Link to="/">Xem cửa hàng <ArrowUpRight size={14} /></Link><span>{user?.fullName}</span><button className="admin-icon-button" title="Đăng xuất" aria-label="Đăng xuất" disabled={leaving} onClick={() => void logout()}><LogOut size={18} /></button></div></header>

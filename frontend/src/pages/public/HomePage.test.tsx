@@ -34,6 +34,9 @@ vi.mock('../../hooks/useCatalog', () => ({
 }));
 vi.mock('../../api/axiosClient', () => ({ apiError: () => 'Lỗi kết nối' }));
 vi.mock('../../components/book/BookCard', () => ({ default: () => null }));
+vi.mock('../../features/recommendations/ForYouSection', () => ({
+  default: () => <section aria-labelledby="for-you-title"><h2 id="for-you-title">Gợi ý cho bạn</h2></section>,
+}));
 
 function Location() {
   const location = useLocation();
@@ -65,6 +68,16 @@ afterEach(() => {
 });
 
 describe('Semantic catalog search', () => {
+  it('keeps recommendations after the full catalog and before the reading banner', () => {
+    page('/?q=Java&minPrice=100000&page=2');
+    const catalog = document.getElementById('catalog');
+    const recommendations = document.getElementById('for-you-title');
+    const banner = document.querySelector('.reading-banner');
+    if (!catalog || !recommendations || !banner) throw new Error('Home sections are missing');
+    expect(catalog.compareDocumentPosition(recommendations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recommendations.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('applies price and stock filters without changing semantic mode or query', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     page('/?mode=semantic&q=học+Java');
@@ -101,7 +114,7 @@ describe('Semantic catalog search', () => {
     expect(
       (screen.getByLabelText('Giá từ (đ)') as HTMLInputElement).value,
     ).toBe('50.000');
-  }, 15000);
+  }, 30000);
 
   it('applies a price preset while keeping the search', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });

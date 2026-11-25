@@ -19,6 +19,7 @@ import { asBook, type BookResponse } from '../../api/contracts';
 import { apiError } from '../../api/axiosClient';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from '../../components/book/BookCover';
+import BookReviews from '../../features/reviews/BookReviews';
 
 export default function BookDetailPage() {
   const { id } = useParams();
@@ -196,8 +197,8 @@ function BookDetail({
               size={17}
               fill="currentColor"
             />
-            <strong>{data.rating.toFixed(1)}/5</strong>
-            <span>Điểm đánh giá trong danh mục</span>
+            <strong>{data.reviewCount > 0 ? `${data.rating.toFixed(1)}/5` : 'Chưa có đánh giá'}</strong>
+            <a href="#book-reviews">{data.reviewCount} đánh giá của độc giả</a>
           </div>
 
           <div className="detail-pricing">
@@ -334,6 +335,7 @@ function BookDetail({
             'Cửa hàng đang cập nhật nội dung giới thiệu cho cuốn sách này.'}
         </p>
       </section>
+      <BookReviews bookId={data.id} />
       <Link
         className="back-link"
         to={categoryUrl}

@@ -81,7 +81,9 @@ export default function Header() {
   const logout = async () => {
     try {
       await axiosClient.post('/auth/logout');
+      await client.cancelQueries({ queryKey: ['recommendations'] });
       dispatch(signedOut());
+      client.removeQueries({ queryKey: ['recommendations'] });
       client.removeQueries({ queryKey: ['order'] });
       void client.resetQueries({ queryKey: ['cart'] });
       navigate('/');

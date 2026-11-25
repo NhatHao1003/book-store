@@ -90,7 +90,7 @@ class ChatControllerTest {
         var req = new ChatDtos.ChatRequest("Gợi ý cho tôi sách quản lý tài chính");
         var res = new ChatDtos.ChatResponse("msg-123", "Bạn có thể tham khảo Tâm Lý Học Về Tiền", List.of());
 
-        when(chatService.chat(any(), any(), any(), any())).thenReturn(res);
+        when(chatService.chat(any(), any(), any(), any(), any())).thenReturn(res);
 
         mockMvc.perform(post("/api/ai/chat")
                         .header("X-Requested-With", "XMLHttpRequest")

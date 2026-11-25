@@ -19,6 +19,7 @@ import { useCategories, useBooks } from '../../hooks/useCatalog';
 import { apiError } from '../../api/axiosClient';
 import BookCover from '../../components/book/BookCover';
 import BookCard from '../../components/book/BookCard';
+import ForYouSection from '../../features/recommendations/ForYouSection';
 
 const categoryIcons = [
   BookOpen,
@@ -35,7 +36,7 @@ export default function HomePage() {
   const category = params.get('category') ?? 'Tất cả sách';
   const query = params.get('q') ?? '';
   const mode = params.get('mode') === 'semantic' ? 'semantic' : 'keyword';
-  const sort = params.get('sort') ?? 'newest';
+  const sort = params.get('sort') ?? (query.trim() ? 'newest' : 'featured');
   const categoryQuery = useCategories();
   const categories = [
     'Tất cả sách',
@@ -225,11 +226,11 @@ export default function HomePage() {
               {query
                 ? `Kết quả cho “${query}”`
                 : category === 'Tất cả sách'
-                  ? 'Những cuốn sách đáng đọc'
+                  ? (mode === 'keyword' && sort === 'featured' ? 'Sách nổi bật' : 'Những cuốn sách đáng đọc')
                   : category}
             </h2>
             <p>
-              {query.trim() && bookQuery.data?.search?.message
+              {(query.trim() || (mode === 'keyword' && sort === 'featured')) && bookQuery.data?.search?.message
                 ? bookQuery.data.search.message
                 : 'Một chút tri thức, một chút cảm hứng cho mỗi ngày.'}
             </p>
@@ -248,7 +249,7 @@ export default function HomePage() {
               }}
             >
               <option value="newest">Mới nhất</option>
-              <option value="featured">Tuyển chọn EcoBook</option>
+              <option value="featured">Nổi bật trong 30 ngày</option>
               <option value="price_asc">Giá thấp đến cao</option>
               <option value="price_desc">Giá cao đến thấp</option>
             </select>
@@ -354,6 +355,7 @@ export default function HomePage() {
           </div>
         )}
       </section>
+      <ForYouSection />
       <section className="reading-banner">
         <span className="banner-icon">
           <BookOpen size={48} />

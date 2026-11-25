@@ -12,6 +12,7 @@ export interface BookResponse {
   stock: number;
   coverUrl: string;
   rating: number;
+  reviewCount: number;
   description: string;
   bestseller: boolean;
   newRelease: boolean;
