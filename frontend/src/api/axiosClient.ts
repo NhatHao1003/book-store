@@ -11,16 +11,20 @@ export const axiosClient = axios.create({
 
 axiosClient.interceptors.request.use((config) => {
   const token = store.getState().auth.token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token && !config.headers.has('Authorization'))
+    config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    const token = store.getState().auth.token;
     if (
-      error.response?.status === 401 ||
-      error.response?.data?.code === 'ACCOUNT_BLOCKED'
+      token &&
+      error.config?.headers?.Authorization === `Bearer ${token}` &&
+      (error.response?.status === 401 ||
+        error.response?.data?.code === 'ACCOUNT_BLOCKED')
     )
       store.dispatch(signedOut());
     return Promise.reject(error);

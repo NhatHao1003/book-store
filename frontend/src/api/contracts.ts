@@ -50,6 +50,18 @@ export interface Cart {
   freeShippingThreshold: number;
 }
 
+export interface CartMergeResponse {
+  cart: Cart;
+  mergeKey: string;
+  mergedBookCount: number;
+  skippedItems: {
+    bookId: number;
+    title: string | null;
+    guestQuantity: number;
+    reason: string;
+  }[];
+}
+
 export interface OrderReceipt {
   id: number;
   code: string;

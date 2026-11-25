@@ -20,10 +20,21 @@ export default function BookCard({
   const [params] = useSearchParams();
   const trackingState = {
     trackingSource:
-      trackingSource ?? (recommendation ? 'CHAT' : params.get('q')?.trim() ? 'SEARCH' : 'CATALOG'),
+      trackingSource ??
+      (recommendation
+        ? 'CHAT'
+        : params.get('q')?.trim()
+          ? 'SEARCH'
+          : 'CATALOG'),
   };
   const trackRecommendation = () => {
-    if (recommendation) void trackEvent({ eventId: crypto.randomUUID(), eventType: 'RECOMMENDATION_CLICK', bookId: book.id, source: 'CHAT' });
+    if (recommendation)
+      void trackEvent({
+        eventId: crypto.randomUUID(),
+        eventType: 'RECOMMENDATION_CLICK',
+        bookId: book.id,
+        source: 'CHAT',
+      });
   };
   const { add, items, busy } = useCart();
   const [added, setAdded] = useState(false);
@@ -36,7 +47,9 @@ export default function BookCard({
         to={`/books/${book.id}`}
         state={trackingState}
         onClick={trackRecommendation}
-        onAuxClick={(e) => { if (e.button === 1) trackRecommendation(); }}
+        onAuxClick={(e) => {
+          if (e.button === 1) trackRecommendation();
+        }}
         aria-label={`Xem chi tiết ${book.title}`}
       >
         <div className="cover-wrap">
@@ -48,8 +61,17 @@ export default function BookCard({
         </div>
       </Link>
       <div className="rating">
-        <Rate disabled allowHalf value={Number(book.rating)} style={{ fontSize: 13 }} />
-        <small>{book.reviewCount > 0 ? `${Number(book.rating).toFixed(1)} · ${book.reviewCount} đánh giá` : 'Chưa có đánh giá'}</small>
+        <Rate
+          disabled
+          allowHalf
+          value={Number(book.rating)}
+          style={{ fontSize: 13 }}
+        />
+        <small>
+          {book.reviewCount > 0
+            ? `${Number(book.rating).toFixed(1)} · ${book.reviewCount} đánh giá`
+            : 'Chưa có đánh giá'}
+        </small>
       </div>
       <h3 title={book.title}>
         <Link
@@ -57,7 +79,9 @@ export default function BookCard({
           to={`/books/${book.id}`}
           state={trackingState}
           onClick={trackRecommendation}
-          onAuxClick={(e) => { if (e.button === 1) trackRecommendation(); }}
+          onAuxClick={(e) => {
+            if (e.button === 1) trackRecommendation();
+          }}
         >
           {book.title}
         </Link>

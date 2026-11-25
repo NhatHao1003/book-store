@@ -22,7 +22,7 @@ spring:
     init:
       mode: never
 server:
-  port: ${PORT:8082}
+  port: ${PORT:8080}
   servlet:
     session:
       timeout: 60m

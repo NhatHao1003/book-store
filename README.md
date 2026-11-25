@@ -64,7 +64,9 @@ Nếu đã clone repository: lưu các chỉnh sửa đang làm trước khi `gi
 | `V3__activity_events.sql` | Thêm bảng **`activity_events`**, unique `event_id`, index thời gian/loại sự kiện | Bắt buộc cho tracking và sách nổi bật. Vẫn cần bảng khi `TRACKING_ENABLED=false` vì Hibernate validate entity. |
 | `V4__book_reviews.sql` | Thêm bảng **`book_reviews`**, unique cặp sách/tài khoản, ràng buộc sao 1–5/trạng thái, index danh sách; bổ sung **`books.review_count`** nếu thiếu | Bắt buộc cho review/rating. Copy review cũ hợp lệ từ `reviews` khi chưa có cặp tương ứng; giữ bảng cũ và tính lại `books.rating_average/review_count` từ review VISIBLE. |
 | `V2__gemini_search_vectors.sql` | Thêm **`book_search_vectors_gemini`**, vector 768 chiều | Chỉ khi bật semantic Gemini; không copy vector cũ sang bảng này. Không cần để chạy tracking/review/nổi bật. |
-| `book_reviews_demo.sql` | Nạp review mẫu vào các bảng hiện có | Tùy chọn, sau V4. Không phải migration bắt buộc. |
+| `V5__persistent_carts.sql` | Tạo carts, cart_items và chứng từ gộp giỏ | Bắt buộc cho giỏ mới. |
+| `V6__customer_accounts.sql` | Dữ liệu customer_accounts.sql, bổ sung tài khoản thiếu | Trước V7; không ghi đè tài khoản cũ. |
+| `V7__book_review_data.sql` | Dữ liệu book_reviews.sql, tính lại rating/count | Sau V4 và V6; giữ review đã có. |
 
 Các migration nằm tại `backend/src/main/resources/db/migration/`; seed nằm tại `backend/src/main/resources/db/seed/`. `V1__book_search_vectors.sql` phục vụ vector đời trước; schema nền đã có bảng tương ứng, không cần chạy V1 lại khi chỉ nâng cấp tracking/review.
 
@@ -73,23 +75,16 @@ Các migration nằm tại `backend/src/main/resources/db/migration/`; seed nằ
 Mở terminal tại **thư mục gốc repository**, chạy MariaDB CLI (thay `mariadb` bằng đường dẫn tới `mariadb.exe` nếu chưa có trong PATH):
 
 ```powershell
-mariadb --host=localhost --port=3306 --user=root --password --default-character-set=utf8mb4
+mariadb --host=localhost --port=3306 --user=root --password --default-character-set=utf8mb4 --abort-source-on-error
 ```
 
 Trong MariaDB CLI:
 
 ```sql
--- CHỈ database mới: script này tạo/chọn ecobook_db và reset schema nền.
-SOURCE backend/database.sql;
-USE ecobook_db;
-SOURCE backend/src/main/resources/db/migration/V3__activity_events.sql;
-SOURCE backend/src/main/resources/db/migration/V4__book_reviews.sql;
-
--- Tùy chọn: muốn hiển thị sẵn review mẫu.
-SOURCE backend/src/main/resources/db/seed/book_reviews_demo.sql;
-
--- Chỉ chạy nếu sẽ bật SEMANTIC_SEARCH_ENABLED=true.
--- SOURCE backend/src/main/resources/db/migration/V2__gemini_search_vectors.sql;
+-- CHỈ database mới: script này reset ecobook_db rồi chạy các migration đúng thứ tự.
+SOURCE backend/scripts/bootstrap.sql;
+-- Thứ tự: database.sql -> V2 -> V3 -> V4 -> V5 -> V6 (accounts) -> V7 (reviews).
+-- Không nhập trực tiếp book_reviews.sql: file export có CREATE TABLE và ID review cố định.
 ```
 
 Không cần chạy thêm `book-store.sql`: đây là bản SQL nền khác ở gốc; dùng thống nhất `backend/database.sql` cho hướng dẫn này. Tài khoản DB cần quyền tạo/đổi bảng khi chạy migration; backend cần quyền đọc/ghi dữ liệu sau đó.
@@ -103,8 +98,10 @@ USE ecobook_db;
 -- Nếu chưa có V3; CREATE TABLE IF NOT EXISTS cho phép chạy lại.
 SOURCE backend/src/main/resources/db/migration/V3__activity_events.sql;
 SOURCE backend/src/main/resources/db/migration/V4__book_reviews.sql;
--- Tùy chọn để bổ sung review demo:
-SOURCE backend/src/main/resources/db/seed/book_reviews_demo.sql;
+SOURCE backend/src/main/resources/db/migration/V5__persistent_carts.sql;
+-- Hai migration dữ liệu này là tùy chọn trên DB đang dùng; kiểm tra báo cáo xung đột ID/email.
+SOURCE backend/src/main/resources/db/migration/V6__customer_accounts.sql;
+SOURCE backend/src/main/resources/db/migration/V7__book_review_data.sql;
 ```
 
 V4 không thay thế review mới đã tồn tại; chạy lại sẽ tính lại aggregate và tăng version sách. Chạy theo quy trình nâng cấp khi ứng dụng ngừng ghi, không chạy seed đồng thời với người dùng sửa review. Sau đó restart backend. **Trọng số và sách nổi bật không cần migration riêng ngoài bảng V3.**
@@ -118,7 +115,9 @@ SOURCE backend/src/main/resources/db/seed/remove_review_demo_name_suffix.sql;
 
 Hai file chỉ làm sạch review/tên của ba tài khoản mẫu được nhận diện bằng email và credential bị vô hiệu hóa. Chạy lại seed mới cũng bỏ hậu tố tên trên đúng các tài khoản mẫu khóa này.
 
-### Dữ liệu mẫu được thêm cụ thể
+### Dữ liệu seed demo cũ (book_reviews_demo.sql, không phải V6/V7)
+
+Bootstrap mới dùng V6/V7: 27 tài khoản tổng cộng và 26 review. Phần dưới mô tả seed demo cũ chạy tùy chọn riêng; không cần chạy sau V6/V7.
 
 - **3 tài khoản CUSTOMER/BLOCKED**: Minh Anh, Quang Huy, Thu Hà, email lần lượt `review-demo.a@sample.invalid`, `review-demo.b@sample.invalid`, `review-demo.c@sample.invalid`. Không có mật khẩu đăng nhập; không thêm hậu tố “(dữ liệu mẫu)” vào tên.
 - **25 review** trên 10 sách có ID **1, 2, 4, 9, 16, 28, 30, 42, 58, 84**, có nội dung và điểm 1–5 sao. Seed kiểm tra cả ID lẫn tiêu đề và trạng thái ACTIVE; nếu catalog khác, có thể bỏ qua sách không khớp.
@@ -238,3 +237,9 @@ Test backend mặc định dùng H2/mock provider, không cần gọi AI thật.
 Các đường dẫn Java rút gọn trong bảng đều nằm dưới `backend/src/main/java/com/bookstore/`. Khi đổi trọng số dashboard, cập nhật cả policyVersion và tài liệu để người đọc biết điểm lịch sử được tính lại. Điểm nổi bật tái sử dụng cùng trọng số nhưng khử lặp theo visitor như mô tả ở trên.
 
 Tài liệu chi tiết: [Tracking.md](Tracking.md), [USER_TRACKING_GUIDE.md](USER_TRACKING_GUIDE.md), [BOOK_REVIEWS_GUIDE.md](BOOK_REVIEWS_GUIDE.md), [BookReviews.md](BookReviews.md), [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md). Các báo cáo kiểm chứng cũ ghi nhận thời điểm chạy riêng, không phải cam kết đã kiểm tra mọi môi trường mới.
+
+## Giỏ hàng lưu bền vững
+
+Khách lưu ID/số lượng trong localStorage; backend preview giá/kho và xác nhận thêm. Tài khoản dùng carts/cart_items trong MariaDB. Sau đăng nhập, giỏ khách gộp bằng mergeKey chống gửi trùng. Chỉ bỏ phần khách của sách vượt kho và thông báo. Đặt hàng/xóa giỏ cùng transaction. Giỏ session cũ không tự chuyển; cần hoàn tất hoặc ghi lại trước nâng cấp. Xem [hướng dẫn giỏ hàng](docs/PERSISTENT_CARTS.md).
+
+Hướng dẫn tự tích hợp thanh toán và public demo: [SePay + ngrok](docs/SEPAY_NGROK_GUIDE.md).

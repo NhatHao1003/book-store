@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+vi.mock('antd', () => ({ message: { error: vi.fn() } }));
 
 it('provides browser storage before the auth store is imported', async () => {
   localStorage.setItem('ecobook-token', 'test-token');
