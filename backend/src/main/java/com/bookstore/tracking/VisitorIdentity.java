@@ -5,18 +5,22 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+
 import java.time.Duration;
 import java.util.UUID;
 
 @Component
 public class VisitorIdentity {
     private final boolean secure;
+
     public VisitorIdentity(@Value("${server.servlet.session.cookie.secure:false}") boolean secure) {
         this.secure = secure;
     }
+
     public static boolean isUuid(String value) {
         return value != null && value.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     }
+
     public TrackingDtos.Context resolve(HttpServletRequest request, HttpServletResponse response, Authentication auth) {
         String visitor = null;
         if (request.getCookies() != null)

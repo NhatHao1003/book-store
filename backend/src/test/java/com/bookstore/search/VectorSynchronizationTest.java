@@ -63,7 +63,7 @@ class VectorSynchronizationTest extends SearchIndexServiceTest {
     @Test void partialFailureKeepsSuccessfulVectorsAndRetrySkipsThem() {
         var second=new com.bookstore.entity.Book();second.id=2;second.status="ACTIVE";
         var secondDto=new com.bookstore.dto.ApiDtos.BookResponse(2,"SQL",dto.author(),dto.publisher(),dto.category(),dto.categoryId(),
-                dto.price(),dto.originalPrice(),dto.stock(),dto.coverUrl(),dto.rating(),dto.description(),false,false);
+                dto.price(),dto.originalPrice(),dto.stock(),dto.coverUrl(),dto.rating(),dto.description(),false,false,dto.reviewCount());
         when(books.findById(2)).thenReturn(Optional.of(second));when(mapper.book(second)).thenReturn(secondDto);
         when(books.findByStatusOrderByIdAsc(eq("ACTIVE"),any(org.springframework.data.domain.Pageable.class))).thenReturn(List.of(book,second));
         boolean[] fail={true};
@@ -84,7 +84,7 @@ class VectorSynchronizationTest extends SearchIndexServiceTest {
     @Test void inspectionAndManualSynchronizationAgreeOnMissingStaleAndExtraVectors() {
         var second=new com.bookstore.entity.Book();second.id=2;second.status="ACTIVE";
         var secondDto=new com.bookstore.dto.ApiDtos.BookResponse(2,"SQL",dto.author(),dto.publisher(),dto.category(),dto.categoryId(),
-                dto.price(),dto.originalPrice(),dto.stock(),dto.coverUrl(),dto.rating(),dto.description(),false,false);
+                dto.price(),dto.originalPrice(),dto.stock(),dto.coverUrl(),dto.rating(),dto.description(),false,false,dto.reviewCount());
         when(books.findById(2)).thenReturn(Optional.of(second));when(mapper.book(second)).thenReturn(secondDto);
         when(books.findByStatusOrderByIdAsc(eq("ACTIVE"),any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(List.of(book,second));

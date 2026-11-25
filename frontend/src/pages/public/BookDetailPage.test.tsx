@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from './BookDetailPage';
 import BookCard from '../../components/book/BookCard';
 import { asBook, type BookResponse } from '../../api/contracts';
+vi.mock('../../features/reviews/BookReviews', () => ({ default: () => <section>Reviews</section> }));
 
 const state = vi.hoisted(() => ({
   pending: false,
@@ -30,6 +31,7 @@ const fixture: BookResponse = {
   stock: 3,
   coverUrl: '',
   rating: 4.8,
+  reviewCount: 3,
   description: 'Giới thiệu cuốn sách từ API.',
   bestseller: false,
   newRelease: true,

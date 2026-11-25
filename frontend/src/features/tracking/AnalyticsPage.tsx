@@ -43,6 +43,13 @@ export default function AnalyticsPage() {
       <section className="analytics-cards" aria-label="Tổng quan">
         {Object.entries(labels).map(([key, label]) => <article className="panel" key={key}><p>{label}</p><strong>{query.data.summary[key as keyof Analytics['summary']].toLocaleString('vi-VN')}</strong></article>)}
       </section>
+      {query.data.engagement && <section className="panel">
+        <h2>Điểm hành vi có trọng số: {query.data.engagement.totalScore.toLocaleString('vi-VN')}</h2>
+        <p>Chính sách {query.data.engagement.policyVersion}: điểm = số lượt × trọng số. Đây là chỉ số ưu tiên hành vi; không phải doanh thu hay tỷ lệ chuyển đổi.</p>
+        <table><thead><tr><th>Hành động</th><th>Trọng số</th><th>Số lượt</th><th>Điểm</th></tr></thead>
+          <tbody>{query.data.engagement.actions.map(a => <tr key={a.eventType}><td>{a.eventType}</td><td>{a.weight}</td><td>{a.count}</td><td>{a.score}</td></tr>)}</tbody>
+        </table>
+      </section>}
       {query.data.summary.activeVisitors === 0 && <p role="status">Chưa có hoạt động trong khoảng ngày này.</p>}
       <section className="panel analytics-chart"><h2>Hoạt động theo ngày</h2><DailyChart daily={query.data.daily} /></section>
       <div className="analytics-tables">
@@ -53,7 +60,7 @@ export default function AnalyticsPage() {
           {query.data.topQueries.length ? <table><thead><tr><th>Nội dung</th><th>Chế độ</th><th>Lượt</th></tr></thead><tbody>{query.data.topQueries.map(q => <tr key={q.searchMode + ':' + q.query}><td>{q.query}</td><td>{q.searchMode}</td><td>{q.total}</td></tr>)}</tbody></table> : <p>Chưa có lượt tìm kiếm.</p>}
         </section>
       </div>
-      <p>Tracking có thể thiếu do mạng hoặc đóng tab. “Đơn được ghi nhận” không dùng để đối soát doanh thu hay thay số đơn chính thức. Chat sẽ có số liệu sau khi tích hợp chatbot.</p>
+      <p>Tracking có thể thiếu do mạng hoặc đóng tab. “Đơn được ghi nhận” không dùng để đối soát doanh thu hay thay số đơn chính thức. Tin chat được tính khi tiếp nhận, kể cả khi AI trả lời lỗi.</p>
     </>}
   </main>;
 }

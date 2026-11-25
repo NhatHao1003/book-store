@@ -23,6 +23,7 @@ it('requests 15 books per page and preserves the remaining items on the last pag
     stock: 1,
     coverUrl: '',
     rating: 4,
+    reviewCount: 3,
     description: '',
     bestseller: false,
     newRelease: false,
