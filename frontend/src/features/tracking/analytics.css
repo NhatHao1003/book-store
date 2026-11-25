@@ -1,0 +1,14 @@
+.analytics-page h1 { margin-bottom: 12px; }
+.analytics-range { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; padding: 20px; margin: 24px 0; }
+.analytics-range label { display: grid; gap: 8px; }
+.analytics-range input { padding: 10px; border: 1px solid #c8d5cc; border-radius: 8px; font: inherit; }
+.analytics-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin: 20px 0; }
+.analytics-cards article { padding: 20px; }
+.analytics-cards strong { font-size: 32px; color: #246b4b; }
+.analytics-chart, .analytics-tables > section { padding: 24px; margin-bottom: 20px; min-width: 0; overflow-x: auto; }
+.analytics-chart svg { width: 100%; max-height: 340px; }
+.analytics-legend { display: flex; gap: 24px; margin: 12px 0 20px; }
+.analytics-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.analytics-page table { width: 100%; border-collapse: collapse; text-align: left; }
+.analytics-page th, .analytics-page td { padding: 12px 8px; border-bottom: 1px solid #e1e8e2; overflow-wrap: anywhere; }
+@media(max-width: 760px) { .analytics-tables { grid-template-columns: 1fr; } }

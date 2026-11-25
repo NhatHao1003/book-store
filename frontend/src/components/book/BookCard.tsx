@@ -1,0 +1,80 @@
+import { ShoppingCart, Check } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from 'antd';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { Book } from '../../types/book';
+import { useCart } from '../../hooks/useCart';
+import { formatCurrency as money } from '../../utils/formatCurrency';
+import BookCover from './BookCover';
+
+export default function BookCard({ book }: { book: Book }) {
+  const [params] = useSearchParams();
+  const trackingState = { trackingSource: params.get('q')?.trim() ? 'SEARCH' : 'CATALOG' };
+  const { add, items, busy } = useCart();
+  const [added, setAdded] = useState(false);
+  const full =
+    (items.find((i) => i.book.id === book.id)?.quantity ?? 0) >= book.stock;
+  return (
+    <article className="book-card">
+      <Link
+        className="book-cover-link"
+        to={`/books/${book.id}`}
+        state={trackingState}
+        aria-label={`Xem chi tiết ${book.title}`}
+      >
+        <div className="cover-wrap">
+          <BookCover book={book} />
+          <span className="book-tag">{book.tag}</span>
+          <span className="discount">
+            −{Math.round((1 - book.price / book.originalPrice) * 100)}%
+          </span>
+        </div>
+      </Link>
+      <div className="rating">
+        <span>★★★★★</span> <small>{book.rating} · Độc giả đánh giá</small>
+      </div>
+      <h3 title={book.title}>
+        <Link
+          className="book-detail-link"
+          to={`/books/${book.id}`}
+          state={trackingState}
+        >
+          {book.title}
+        </Link>
+      </h3>
+      <p
+        className="author"
+        title={book.author}
+      >
+        {book.author}
+      </p>
+      <div className="price">
+        <strong>{money(book.price)}</strong>
+        <del>{money(book.originalPrice)}</del>
+      </div>
+      <Button
+        type="default"
+        className="add-button"
+        disabled={full || busy || book.stock === 0}
+        onClick={async () => {
+          try {
+            await add(book);
+            setAdded(true);
+          } catch {
+            setAdded(false);
+          }
+        }}
+        onBlur={() => setAdded(false)}
+      >
+        {added ? <Check size={15} /> : <ShoppingCart size={15} />}
+        {book.stock === 0
+          ? 'Hết hàng'
+          : full
+            ? 'Đã đạt số lượng tồn'
+            : added
+              ? 'Đã thêm · Thêm nữa'
+              : 'Thêm vào giỏ'}
+      </Button>
+    </article>
+  );
+}

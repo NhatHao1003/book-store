@@ -1,0 +1,26 @@
+query,expectedIds,type
+"Tâm Lý Học Về Tiền","1",title
+"tam ly hoc ve tien","1",unaccented
+"Người Giàu Có Nhất Thành Babylon","9",title
+"Harry Potter","22",title
+"Atomic Habits","33",title
+"học cách quản lý tiền và hiểu tâm lý chi tiêu","1|5|9",semantic
+"sách về đầu tư để tiền sinh lời","12|4|9",semantic
+"bắt đầu kinh doanh với phương pháp khởi nghiệp tinh gọn","14",semantic
+"học tiếp thị và marketing","7",semantic
+"học cách trình bày số liệu thành câu chuyện dễ hiểu","2",semantic
+"xây dựng thói quen nhỏ để thay đổi bản thân","33|30",semantic
+"rèn luyện khả năng làm việc tập trung và vào trạng thái dòng chảy","32",semantic
+"giúp trẻ hiểu và quản lý cảm xúc","31",semantic
+"học cắt may cho người mới bắt đầu","46",semantic
+"tìm hiểu tác động của trí tuệ nhân tạo đối với nhân loại","50",semantic
+"tìm hiểu máy tính lượng tử","48|56",semantic
+"tìm hiểu cấu trúc và chức năng tế bào","55|47",semantic
+"kiến thức kỹ thuật ô tô và xe máy","54",semantic
+"bắt đầu học tiếng Trung HSK cấp một","64",semantic
+"truyện phù thủy học phép thuật","22",semantic
+"tiểu thuyết trinh thám án mạng trên tàu hỏa","25",semantic
+"truyện tranh về cờ vây","69",semantic
+"Nguyễn Nhật Ánh","16|61|71|82",author
+"hướng dẫn vận hành lò phản ứng nhiệt hạch tokamak","",unavailable
+"sách chuyên khảo phẫu thuật tim robot","",unavailable

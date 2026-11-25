@@ -1,0 +1,6 @@
+target/
+.m2/
+*.log
+.format-work/
+.search-index/
+.backups/

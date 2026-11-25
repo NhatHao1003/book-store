@@ -1,0 +1,89 @@
+package com.bookstore.admin;
+
+import com.bookstore.dto.AdminDtos.OrderStatusRequest;
+import com.bookstore.dto.ApiDtos.CheckoutRequest;
+import com.bookstore.entity.*;
+import com.bookstore.exception.BusinessException;
+import com.bookstore.repository.*;
+import com.bookstore.service.OrderService;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties={"spring.config.import=","spring.datasource.url=jdbc:h2:mem:admin_orders;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop","app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
+        "ADMIN_EMAIL=","ADMIN_PASSWORD=","app.search.semantic.enabled=false","app.ai.chat.enabled=false"})
+class AdminOrderApiTest {
+    @Autowired OrderService service;
+    @Autowired BookRepository books;
+    @Autowired CategoryRepository categories;
+    @Autowired AccountRepository accounts;
+    @Autowired PromotionRepository promotions;
+    @Autowired OrderStatusHistoryRepository histories;
+    @Autowired OrderRepository orders;
+    int bookId; long orderId; long adminId; long buyerId; String promo;
+
+    @BeforeEach void seed() {
+        var c=new Category();c.name="Order";c.slug=UUID.randomUUID().toString();categories.save(c);
+        var b=new Book();b.title="Book";b.category=c;b.status="ACTIVE";b.price=new BigDecimal("100000");
+        b.originalPrice=b.price;b.stock=5;b.coverUrl="";b.slug="test-"+UUID.randomUUID();books.save(b);bookId=b.id;
+        var a=new Account();a.fullName="Buyer";a.email=UUID.randomUUID()+"@test.local";a.phone="0901234567";
+        a.role="CUSTOMER";a.status="ACTIVE";a.passwordHash="!test";accounts.save(a);buyerId=a.id;
+        var admin=new Account();admin.fullName="Admin";admin.email=UUID.randomUUID()+"@test.local";admin.role="ADMIN";
+        admin.status="ACTIVE";admin.passwordHash="!test";accounts.save(admin);adminId=admin.id;
+        var p=new Promotion();p.code=("TEST-"+UUID.randomUUID()).toUpperCase(Locale.ROOT);p.name="Test";p.discountType="FIXED";
+        p.discountValue=new BigDecimal("10000");p.minOrderValue=BigDecimal.ZERO;p.usageLimit=10;
+        p.startAt=Instant.now().minusSeconds(60);p.endAt=Instant.now().plusSeconds(3600);p.active=true;promotions.save(p);promo=p.code;
+        orderId=service.place(a.id,UUID.randomUUID().toString(),Map.of(bookId,2),new CheckoutRequest("Buyer","0901234567",a.email,
+                "123 Test Street, Test City","","COD",promo)).order().id();
+    }
+    @Test void concurrentCancellationRestoresOnce() throws Exception {
+        var pool=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);
+        try {
+            Callable<Void> cancel=()->{start.await();service.transition(orderId,adminId,new OrderStatusRequest("PENDING","CANCELLED","Khách yêu cầu"));return null;};
+            var first=pool.submit(cancel);var second=pool.submit(cancel);start.countDown();first.get(10,TimeUnit.SECONDS);second.get(10,TimeUnit.SECONDS);
+        } finally { pool.shutdownNow(); }
+        assertEquals(5,books.findById(bookId).orElseThrow().stock);
+        assertEquals(0,books.findById(bookId).orElseThrow().soldQuantity);
+        assertEquals(0,promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(1,histories.findAll().stream().filter(h->h.orderId==orderId&&"CANCELLED".equals(h.status)).count());
+    }
+    @Test void deliveredOrderCannotBeChangedAndCodIsPaid() {
+        assertThrows(BusinessException.class,()->service.transition(orderId,adminId,new OrderStatusRequest("PENDING","DELIVERED",null)));
+        service.transition(orderId,adminId,new OrderStatusRequest("PENDING","CONFIRMED",null));
+        service.transition(orderId,adminId,new OrderStatusRequest("CONFIRMED","SHIPPING",null));
+        var done=service.transition(orderId,adminId,new OrderStatusRequest("SHIPPING","DELIVERED",null));
+        assertEquals("PAID",done.order().paymentStatus());
+        assertThrows(BusinessException.class,()->service.transition(orderId,adminId,new OrderStatusRequest("DELIVERED","CANCELLED","Không được")));
+    }
+    @Test void invalidRestorationRollsBackEverything() {
+        var p=promotions.findByCode(promo).orElseThrow();p.usedCount=0;promotions.save(p);
+        assertThrows(BusinessException.class,()->service.transition(orderId,adminId,new OrderStatusRequest("PENDING","CANCELLED","Hủy")));
+        assertEquals("PENDING",service.adminDetail(orderId).order().status());
+        assertEquals(3,books.findById(bookId).orElseThrow().stock);
+    }
+    @Test void cancellationAndCheckoutUseSameBookThenPromotionLockOrder() throws Exception {
+        var pool=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);
+        try {
+            var cancellation=pool.submit(()->{start.await();service.transition(orderId,adminId,new OrderStatusRequest("PENDING","CANCELLED","Hủy"));return null;});
+            var checkout=pool.submit(()->{start.await();service.place(buyerId,UUID.randomUUID().toString(),Map.of(bookId,1),
+                    new CheckoutRequest("Buyer","0901234567","buyer@example.test","123 Test Street, Test City","","COD",promo));return null;});
+            start.countDown();cancellation.get(15,TimeUnit.SECONDS);checkout.get(15,TimeUnit.SECONDS);
+        } finally {pool.shutdownNow();}
+        assertEquals(4,books.findById(bookId).orElseThrow().stock);
+        assertEquals(1,books.findById(bookId).orElseThrow().soldQuantity);
+        assertEquals(1,promotions.findByCode(promo).orElseThrow().usedCount);
+    }
+    @Test void historicalDeliveredOrderIsReadOnly() {
+        var order=orders.findById(orderId).orElseThrow();order.status="DELIVERED";order.paymentStatus="PAID";orders.save(order);
+        var history=new OrderStatusHistory();history.orderId=orderId;history.status="DELIVERED";history.changedAt=Instant.now();histories.save(history);
+        assertTrue(service.adminDetail(orderId).history().stream().anyMatch(h->h.changedBy()==null));
+        assertThrows(BusinessException.class,()->service.transition(orderId,adminId,new OrderStatusRequest("DELIVERED","CANCELLED","Hủy")));
+    }
+}
