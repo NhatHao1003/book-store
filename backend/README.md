@@ -22,6 +22,7 @@ Seed có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 2 t�
 | GET | `/api/books?mode=keyword&q=&sort=newest&page=0&size=15` | Tìm tên/tác giả/thể loại/NXB/mô tả, phân trang SQL; categoryId/minPrice/maxPrice/inStock |
 | GET | `/api/books?mode=semantic&q=nhu+cầu` | Tìm Gemini vector, lọc catalog, tối đa 20 sách; không phân trang |
 | GET | `/api/books/{id}` | Chi tiết sách ACTIVE |
+| GET | `/api/recommendations?preferredCategoryIds=1&preferredCategoryIds=3` | Tối đa 5 sách gợi ý; sở thích là tùy chọn, chỉ lịch sử tài khoản đã xác thực mới được dùng |
 | GET | `/api/books/{id}/reviews` | Public, review hiển thị và tổng hợp sao/phân trang |
 | GET | `/api/books/{id}/reviews/me` | Đăng nhập, review của chính mình, 204 nếu chưa có |
 | POST | `/api/books/{id}/reviews` | Đăng nhập; rating 1–5 và comment, không bắt buộc mua |
@@ -120,3 +121,9 @@ Cả keyword và nội dung embedding dùng đủ tên sách, tên tác giả, t
 
 Hướng dẫn cài migration, bật tính năng, đọc code và demo: [USER_TRACKING_GUIDE.md](../USER_TRACKING_GUIDE.md).
 Chạy `src/main/resources/db/migration/V3__activity_events.sql` trên database đã chọn trước khi khởi động backend mới. Bảng vẫn bắt buộc khi `TRACKING_ENABLED=false` do Hibernate validate schema.
+
+## Gợi ý “Dành cho bạn”
+
+GET `/api/recommendations` là API độc lập với catalog/search. Request chỉ đọc `preferredCategoryIds` (tối đa 3 ID hợp lệ); từ khóa, giá, tồn kho, sort và page không tác động kết quả. Gợi ý dùng catalog ACTIVE còn hàng; khi tracking bật, tài khoản hiện tại có thể bổ sung tối đa 100 sách nguồn đã group trong 30 ngày. Cần bảng `activity_events` từ V3; tracking tắt hoặc khách chưa đăng nhập vẫn dùng được sở thích và danh sách khám phá. Xem [hướng dẫn tính năng](../docs/RECOMMENDATIONS_GUIDE.md).
+
+Tính điểm: `10 × khớp thể loại yêu thích + 2 × tổng trọng số cùng thể loại + tổng trọng số cùng tác giả`; BOOK_VIEW có trọng số 1, CART_ADD có trọng số tối đa 3 cho mỗi sách nguồn. Sách nguồn bị loại khỏi ứng viên. Thứ tự hòa điểm: bestseller, rating giảm dần, ID tăng dần. API không đọc đơn hàng, visitor history, không ghi sự kiện, không gọi AI và trả `Cache-Control: private, no-store`.

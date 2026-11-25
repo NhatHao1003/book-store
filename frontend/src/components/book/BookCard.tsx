@@ -9,6 +9,17 @@ import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from './BookCover';
 import { trackEvent } from '../../features/tracking/trackEvent';
 
+export default function BookCard({
+  book,
+  trackingSource,
+}: {
+  book: Book;
+  trackingSource?: 'CATALOG' | 'SEARCH' | 'CHAT';
+}) {
+  const [params] = useSearchParams();
+  const trackingState = {
+    trackingSource:
+      trackingSource ?? (params.get('q')?.trim() ? 'SEARCH' : 'CATALOG'),
 export default function BookCard({ book, recommendation = false }: { book: Book; recommendation?: boolean }) {
   const [params] = useSearchParams();
   const trackingState = { trackingSource: recommendation ? 'CHAT' : params.get('q')?.trim() ? 'SEARCH' : 'CATALOG' };
