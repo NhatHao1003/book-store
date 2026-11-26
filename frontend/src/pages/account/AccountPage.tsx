@@ -562,6 +562,11 @@ export default function AccountPage() {
                     </div>
 
                     <div className="tw-flex tw-items-center tw-gap-2">
+                      {order.paymentMethod === 'SEPAY' && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED' && (
+                        <Link className="button outline tw-text-xs" to={`/checkout/success?order=${order.id}`}>
+                          Thanh toán chuyển khoản
+                        </Link>
+                      )}
                       {order.status === 'PENDING' && (
                         <button
                           type="button"

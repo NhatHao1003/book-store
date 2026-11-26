@@ -1,40 +1,58 @@
--- MariaDB: run once BEFORE starting the updated application. No database reset.
--- books.review_count already exists in database.sql; older deployments may lack it.
-ALTER TABLE books ADD COLUMN IF NOT EXISTS review_count INT NOT NULL DEFAULT 0;
-
-CREATE TABLE IF NOT EXISTS book_reviews (
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    book_id INT NOT NULL,
-    account_id BIGINT NOT NULL,
-    rating INT NOT NULL,
-    comment VARCHAR(2000) NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'VISIBLE',
-    moderation_reason VARCHAR(500) NULL,
-    moderated_by BIGINT NULL,
-    moderated_at DATETIME(6) NULL,
-    created_at DATETIME(6) NOT NULL,
-    updated_at DATETIME(6) NOT NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    CONSTRAINT uk_book_review_owner UNIQUE (book_id, account_id),
-    CONSTRAINT chk_book_review_rating CHECK (rating BETWEEN 1 AND 5),
-    CONSTRAINT chk_book_review_status CHECK (status IN ('VISIBLE', 'HIDDEN')),
-    CONSTRAINT fk_book_reviews_book FOREIGN KEY (book_id) REFERENCES books(id),
-    CONSTRAINT fk_book_reviews_account FOREIGN KEY (account_id) REFERENCES accounts(id),
-    INDEX idx_book_reviews_listing (book_id, status, created_at, id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- database.sql contains a legacy reviews table. Preserve it, copy valid rows once.
--- This also works on deployments that never created that legacy table.
-SET @has_legacy_reviews = (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='reviews');
-SET @copy_legacy_reviews = IF(@has_legacy_reviews > 0,
- 'INSERT INTO book_reviews(book_id,account_id,rating,comment,status,created_at,updated_at,version) SELECT r.book_id,r.account_id,r.rating,COALESCE(NULLIF(TRIM(r.comment),''''),''(Đánh giá cũ không kèm bình luận)''),''VISIBLE'',r.created_at,r.created_at,0 FROM reviews r JOIN books b ON b.id=r.book_id JOIN accounts a ON a.id=r.account_id WHERE r.rating BETWEEN 1 AND 5 AND NOT EXISTS (SELECT 1 FROM book_reviews n WHERE n.book_id=r.book_id AND n.account_id=r.account_id)',
- 'SELECT 1');
-PREPARE copy_reviews FROM @copy_legacy_reviews;
-EXECUTE copy_reviews;
-DEALLOCATE PREPARE copy_reviews;
-
-UPDATE books b LEFT JOIN (
-    SELECT book_id, ROUND(AVG(rating),2) AS average_rating, COUNT(*) AS total
-    FROM book_reviews WHERE status='VISIBLE' GROUP BY book_id
-) r ON r.book_id=b.id
-SET b.rating_average=COALESCE(r.average_rating,0), b.review_count=COALESCE(r.total,0), b.version=b.version+1;
+-- Exported from ecobook_db.book_reviews on 2026-11-24; 26 rows.
+-- Requires matching books and accounts IDs. See HUONG_DAN.txt before import.
+SET NAMES utf8mb4;
+/*M!999999\- enable the sandbox mode */ 
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `book_reviews` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `book_id` int(11) NOT NULL,
+  `account_id` bigint(20) NOT NULL,
+  `rating` int(11) NOT NULL,
+  `comment` varchar(2000) NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'VISIBLE',
+  `moderation_reason` varchar(500) DEFAULT NULL,
+  `moderated_by` bigint(20) DEFAULT NULL,
+  `moderated_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  `version` bigint(20) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_book_review_owner` (`book_id`,`account_id`),
+  KEY `fk_book_reviews_account` (`account_id`),
+  KEY `idx_book_reviews_listing` (`book_id`,`status`,`created_at`,`id`),
+  CONSTRAINT `fk_book_reviews_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`),
+  CONSTRAINT `fk_book_reviews_book` FOREIGN KEY (`book_id`) REFERENCES `books` (`id`),
+  CONSTRAINT `chk_book_review_rating` CHECK (`rating` between 1 and 5),
+  CONSTRAINT `chk_book_review_status` CHECK (`status` in ('VISIBLE','HIDDEN'))
+) ENGINE=InnoDB AUTO_INCREMENT=33 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+SET @OLD_AUTOCOMMIT=@@AUTOCOMMIT, @@AUTOCOMMIT=0;
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (1,1,1,5,'Nội dung hữu ích, dễ đọc và nhiều ví dụ thực tế.','VISIBLE',NULL,NULL,NULL,'2026-11-12 16:15:48.553256','2026-11-12 16:15:48.553256',0);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (2,1,6,5,'Các câu chuyện về hành vi tài chính giúp mình nhìn lại thói quen tiết kiệm. Dễ đọc ngay cả khi chưa học kinh tế.','VISIBLE',NULL,NULL,NULL,'2026-11-11 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (3,1,7,3,'Hợp với người mới tìm hiểu tài chính cá nhân. Mình mong có thêm bài tập và ví dụ áp dụng theo từng bước.','VISIBLE',NULL,NULL,NULL,'2026-11-13 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (4,2,6,5,'Phần lựa chọn biểu đồ và bỏ chi tiết thừa rất hữu ích cho công việc làm báo cáo của mình.','VISIBLE',NULL,NULL,NULL,'2026-11-08 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (5,2,7,4,'Ví dụ trực quan, dễ so sánh trước và sau khi chỉnh biểu đồ. Nên đọc chậm và thực hành với bộ dữ liệu riêng.','VISIBLE',NULL,NULL,NULL,'2026-11-12 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (6,4,6,4,'Gợi mở cách nghĩ về tài sản và chi tiêu. Mình xem đây là góc nhìn để tham khảo, không phải công thức đầu tư.','VISIBLE',NULL,NULL,NULL,'2026-11-05 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (7,4,7,2,'Cách kể chuyện dễ theo dõi nhưng nhiều ý lặp lại. Chưa phù hợp khi mình đang cần hướng dẫn quản lý ngân sách cụ thể.','VISIBLE',NULL,NULL,NULL,'2026-11-10 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (8,9,6,5,'Những câu chuyện ngắn giúp mình nhớ nguyên tắc giữ lại một phần thu nhập. Phù hợp để bắt đầu thói quen tiết kiệm.','VISIBLE',NULL,NULL,NULL,'2026-11-14 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (9,9,7,4,'Thông điệp đơn giản, có thể đọc từng đoạn mỗi ngày. Bối cảnh cổ xưa hơi xa lạ nhưng ý chính vẫn dễ hiểu.','VISIBLE',NULL,NULL,NULL,'2026-11-16 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (10,16,6,4,'Không khí tuổi thơ nhẹ nhàng, có nhiều đoạn khiến mình nhớ những người hàng xóm ngày trước.','VISIBLE',NULL,NULL,NULL,'2026-11-09 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (11,16,7,3,'Mình thích giọng kể nhưng nhịp truyện khá chậm. Hợp đọc thư giãn hơn là chờ một câu chuyện nhiều biến cố.','VISIBLE',NULL,NULL,NULL,'2026-11-15 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (12,28,6,5,'Hành trình của nhân vật làm mình xúc động và suy nghĩ nhiều về lòng tốt. Một cuốn sách muốn đọc lại.','VISIBLE',NULL,NULL,NULL,'2026-11-03 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (13,28,7,4,'Câu chuyện giàu cảm xúc, phù hợp đọc cùng con và trao đổi sau mỗi chương. Một số đoạn khá buồn.','VISIBLE',NULL,NULL,NULL,'2026-11-07 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (14,28,8,3,'Nội dung ý nghĩa nhưng phần đầu hơi dài với mình. Có lẽ sẽ phù hợp hơn khi có thời gian đọc liền mạch.','VISIBLE',NULL,NULL,NULL,'2026-11-17 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (15,30,6,5,'Mình thích cách bắt đầu từ trách nhiệm cá nhân trước khi nói về hiệu quả. Có thể dùng làm chủ đề thảo luận nhóm.','VISIBLE',NULL,NULL,NULL,'2026-11-06 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (16,30,7,4,'Nhiều điều đáng suy ngẫm, cần ghi chú và thực hành lâu dài. Không phải kiểu sách đọc nhanh là áp dụng được ngay.','VISIBLE',NULL,NULL,NULL,'2026-11-13 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (17,30,8,2,'Lý thuyết khá dày và có những ví dụ chưa gần với công việc của mình. Mình thích tài liệu ngắn, có checklist hơn.','VISIBLE',NULL,NULL,NULL,'2026-11-18 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (18,42,6,4,'Giúp mình nghĩ lại về việc chọn điều gì đáng quan tâm. Giọng văn thẳng thắn, đọc khá cuốn.','VISIBLE',NULL,NULL,NULL,'2026-11-12 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (19,42,7,3,'Có vài ý thực tế nhưng cách diễn đạt mạnh có thể không hợp mọi độc giả. Nên đọc thử vài trang trước khi chọn.','VISIBLE',NULL,NULL,NULL,'2026-11-14 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (20,42,8,1,'Giọng văn và cách lập luận không hợp sở thích của mình. Mình mong một cách tiếp cận nhẹ nhàng, có nhiều bài thực hành hơn.','VISIBLE',NULL,NULL,NULL,'2026-11-19 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (21,58,6,5,'Cách hỏi đáp tạo hứng thú để bé tự đoán rồi cùng người lớn tìm câu trả lời. Hợp cho những buổi đọc ngắn.','VISIBLE',NULL,NULL,NULL,'2026-11-10 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (22,58,7,4,'Bố cục vui, dễ mở một chủ đề để trò chuyện với trẻ. Cần chọn tập đúng mối quan tâm và độ tuổi của bé.','VISIBLE',NULL,NULL,NULL,'2026-11-16 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (23,58,8,3,'Bé nhà mình thích phần minh họa hơn phần chữ. Một vài câu hỏi cần có người lớn giải thích thêm.','VISIBLE',NULL,NULL,NULL,'2026-11-20 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (24,84,6,5,'Hai tuyến nhân vật đan xen làm mình muốn đọc tiếp. Thích những lựa chọn và mâu thuẫn được đặt ra trong câu chuyện.','VISIBLE',NULL,NULL,NULL,'2026-11-04 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (25,84,7,4,'Cốt truyện có sức hút, nhân vật để lại nhiều cảm xúc. Sách khá dài nên mình chia thành nhiều buổi đọc.','VISIBLE',NULL,NULL,NULL,'2026-11-11 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+INSERT INTO `book_reviews` (`id`, `book_id`, `account_id`, `rating`, `comment`, `status`, `moderation_reason`, `moderated_by`, `moderated_at`, `created_at`, `updated_at`, `version`) VALUES (26,84,8,3,'Mình thích ý tưởng nhưng một số tình tiết hơi kịch tính so với gu đọc. Vẫn có những đoạn đáng nhớ.','VISIBLE',NULL,NULL,NULL,'2026-11-21 15:04:19.373246','2026-11-23 15:19:52.888664',1);
+COMMIT;
+SET AUTOCOMMIT=@OLD_AUTOCOMMIT;

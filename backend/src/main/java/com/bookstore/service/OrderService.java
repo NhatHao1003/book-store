@@ -4,6 +4,7 @@ import com.bookstore.dto.ApiDtos.*;
 import com.bookstore.entity.*;
 import com.bookstore.repository.*;
 import com.bookstore.exception.BusinessException;
+import com.bookstore.payment.SePayProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,18 +31,26 @@ public class OrderService {
 
     private final CartService cart;
 
+    private final SePayProperties sepay;
+
     public OrderService(AccountRepository a, BookRepository b, OrderRepository o, OrderStatusHistoryRepository h,
-                        PromotionService p, CartService c) {
+                        PromotionService p, CartService c, SePayProperties sepay) {
         accounts = a;
         books = b;
         orders = o;
         histories = h;
         promotions = p;
         cart = c;
+        this.sepay = sepay;
     }
 
     @Transactional
     public Placement place(Long accountId, String key, CheckoutRequest request) {
+        return place(accountId, key, request, false);
+    }
+
+    @Transactional
+    public Placement place(Long accountId, String key, CheckoutRequest request, boolean recoverOnly) {
         if (key == null || !key.matches("[a-zA-Z0-9-]{16,80}"))
             throw new BusinessException(400, "INVALID_REQUEST_KEY", "Thiếu Idempotency-Key hợp lệ.");
         var account = accounts.lockById(accountId)
@@ -49,8 +58,25 @@ public class OrderService {
         if (!"ACTIVE".equals(account.status) || !"CUSTOMER".equals(account.role))
             throw new BusinessException(403, "FORBIDDEN", "Tài khoản không được phép đặt hàng.");
         var previous = orders.findByAccountIdAndRequestKey(accountId, key);
-        if (previous.isPresent())
-            return new Placement(response(previous.get()), false);
+        if (previous.isPresent()) {
+            var old = previous.get();
+            if (!Objects.equals(old.paymentMethod, request.paymentMethod())
+                    || !Objects.equals(old.receiverName, request.receiverName().trim())
+                    || !Objects.equals(old.receiverPhone, request.receiverPhone())
+                    || !Objects.equals(old.email, request.email().trim())
+                    || !Objects.equals(old.shippingAddress, request.shippingAddress().trim())
+                    || !Objects.equals(old.note, request.note())
+                    || !Objects.equals(old.promotionCode, promotions.normalize(request.promotionCode())))
+                throw new BusinessException(409, "REQUEST_KEY_REUSED", "Thông tin đặt hàng đã thay đổi. Vui lòng dùng yêu cầu mới.");
+            return new Placement(response(old), false);
+        }
+        if (recoverOnly)
+            throw new BusinessException(409, "CHECKOUT_RECONFIRM_REQUIRED",
+                    "Chưa tìm thấy đơn của yêu cầu trước. Vui lòng kiểm tra lại giỏ và xác nhận đặt hàng.");
+        if (!Set.of("COD", "SEPAY").contains(request.paymentMethod()))
+            throw new BusinessException(400, "INVALID_PAYMENT_METHOD", "Phương thức thanh toán không hợp lệ.");
+        if ("SEPAY".equals(request.paymentMethod()) && (!sepay.isEnabled() || !sepay.configured()))
+            throw new BusinessException(503, "SEPAY_DISABLED", "Thanh toán chuyển khoản đang tạm dừng.");
         var persistentCart = cart.lockCart(accountId);
         var quantities = cart.quantities(persistentCart);
         if (quantities.isEmpty())
@@ -67,7 +93,7 @@ public class OrderService {
         order.note = request.note();
         order.status = "PENDING";
         order.paymentStatus = "UNPAID";
-        order.paymentMethod = "COD";
+        order.paymentMethod = request.paymentMethod();
         order.createdAt = Instant.now();
         order.subtotal = BigDecimal.ZERO;
         // Deterministic lock order prevents deadlocks between multi-book checkouts.
@@ -98,6 +124,9 @@ public class OrderService {
         }
         order.shippingFee = cart.shipping(order.subtotal);
         order.total = order.subtotal.add(order.shippingFee).subtract(order.discountAmount);
+        if ("SEPAY".equals(order.paymentMethod)
+                && (order.total.signum() <= 0 || order.total.stripTrailingZeros().scale() > 0))
+            throw new BusinessException(400, "INVALID_PAYMENT_AMOUNT", "Số tiền chuyển khoản phải là số nguyên VND dương.");
         for (var item : order.items)
             if (books.decreaseStock(item.bookId, item.quantity) != 1)
                 throw new BusinessException(409, "INSUFFICIENT_STOCK",
@@ -108,7 +137,7 @@ public class OrderService {
         history.status = "PENDING";
         history.changedBy = accountId;
         history.changedAt = order.createdAt;
-        history.note = "Đặt hàng COD";
+        history.note = "Đặt hàng " + order.paymentMethod;
         histories.save(history);
         cart.clear(persistentCart);
         return new Placement(response(order), true);
@@ -201,6 +230,8 @@ public class OrderService {
         if (!order.status.equals(request.expectedStatus()))
             throw conflict();
         boolean cancel = "CANCELLED".equals(request.targetStatus());
+        if (!cancel && "SEPAY".equals(order.paymentMethod) && !"PAID".equals(order.paymentStatus))
+            throw conflict();
         boolean allowed = switch (order.status) {
             case "PENDING" -> "CONFIRMED".equals(request.targetStatus()) || cancel;
             case "CONFIRMED" -> "SHIPPING".equals(request.targetStatus()) || cancel;

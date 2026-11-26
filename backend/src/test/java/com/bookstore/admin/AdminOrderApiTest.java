@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(properties = {"spring.config.import=", "spring.datasource.url=jdbc:h2:mem:admin_orders;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
-        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false", "app.ai.chat.enabled=false"})
+        "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false", "app.ai.chat.enabled=false",
+        "app.payments.sepay.enabled=false", "app.payments.sepay.virtual-account="})
 class AdminOrderApiTest {
     @Autowired
     OrderService service;
@@ -105,6 +106,31 @@ class AdminOrderApiTest {
         cartService.change(a.id, bookId, 2, true);
         orderId = service.place(a.id, UUID.randomUUID().toString(), new CheckoutRequest("Buyer", "0901234567", a.email,
                 "123 Test Street, Test City", "", "COD", promo)).order().id();
+    }
+
+    @Test
+    void disabledSepayRejectsNewOrders() {
+        var order = orders.findById(orderId).orElseThrow();
+        assertEquals(503, assertThrows(BusinessException.class, () -> service.place(buyerId,
+                UUID.randomUUID().toString(), new CheckoutRequest(order.receiverName, order.receiverPhone,
+                        order.email, order.shippingAddress, order.note, "SEPAY", order.promotionCode))).status);
+    }
+
+    @Test
+    void unpaidSepayCannotBeConfirmed() {
+        var order = orders.findById(orderId).orElseThrow();
+        order.paymentMethod = "SEPAY";
+        orders.saveAndFlush(order);
+        assertEquals(409, assertThrows(BusinessException.class, () -> service.transition(orderId, adminId,
+                new OrderStatusRequest("PENDING", "CONFIRMED", null))).status);
+    }
+
+    @Test
+    void requestKeyCannotChangePaymentMethod() {
+        var order = orders.findById(orderId).orElseThrow();
+        assertEquals(409, assertThrows(BusinessException.class, () -> service.place(buyerId, order.requestKey,
+                new CheckoutRequest(order.receiverName, order.receiverPhone, order.email, order.shippingAddress,
+                        order.note, "SEPAY", order.promotionCode))).status);
     }
 
     @Test

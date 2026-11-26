@@ -9,3 +9,4 @@ SOURCE backend/src/main/resources/db/migration/V4__book_reviews.sql;
 SOURCE backend/src/main/resources/db/migration/V5__persistent_carts.sql;
 SOURCE backend/src/main/resources/db/migration/V6__customer_accounts.sql;
 SOURCE backend/src/main/resources/db/migration/V7__book_review_data.sql;
+SOURCE backend/src/main/resources/db/migration/V8__sepay_payments.sql;

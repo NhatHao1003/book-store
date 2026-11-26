@@ -38,6 +38,7 @@ export default function AuthPage({
   const requestedRedirect = params.get('redirect') ?? '';
   const redirect =
     requestedRedirect === '/checkout' ||
+    /^\/checkout\/success\?order=[1-9]\d{0,18}$/.test(requestedRedirect) ||
     /^\/books\/[1-9]\d*(#book-reviews)?$/.test(requestedRedirect)
       ? requestedRedirect
       : '/';

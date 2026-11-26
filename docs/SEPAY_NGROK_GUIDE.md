@@ -1,8 +1,10 @@
 ﻿# Hướng dẫn tự tích hợp SePay và public EcoBook bằng ngrok
 
+> **Cập nhật 26/11/2026 — chuyển khoản thật:** Đã xác nhận người dùng cấu hình Webhooks ngân hàng: tiền vào, JSON, API Key, URL `https://defeat-city-childless.ngrok-free.dev/api/payments/sepay/ipn`. Làm theo [plan tối thiểu QR + webhook ngân hàng](superpowers/plans/2026-11-26-sepay-bank-transfer.md), xác thực `Authorization: Apikey ...` và đối chiếu giao dịch Live. Giữ tên endpoint `/ipn`, nhưng nhận payload webhook ngân hàng. Phần A bên dưới vẫn dùng để chạy ngrok; sơ đồ và các phần B–F về Sandbox/merchant/hosted checkout là phương án Cổng thanh toán cũ, không áp dụng cho webhook này. Chưa kiểm chứng gửi nhận giao dịch thành công.
+
 Cập nhật theo project ngày 25/11/2026. Backend chạy bằng Run/Debug trong IntelliJ IDEA; cấu hình bằng YAML/properties. Frontend và ngrok chạy trên Windows/PowerShell. Backend Java 21/Spring Boot, frontend React/Vite, MariaDB 11.8.9.
 
-**Trạng thái hiện tại:** COD và giỏ hàng mới đã có. SePay, endpoint IPN, migration V8 và cấu hình app.payments.sepay **chưa có trong code**. File này là hướng dẫn để bạn tự bổ sung, không phải thông báo tích hợp đã chạy.
+**Trạng thái hiện tại (26/11/2026):** Đã viết code QR + webhook ngân hàng, endpoint `/api/payments/sepay/ipn`, migration V8 và cấu hình `app.payments.sepay`. Xem [báo cáo triển khai và cách bật](SEPAY_IMPLEMENTATION_REPORT.md). Chưa áp dụng migration lên DB hiện có, điền key hoặc xác minh giao dịch thật. Các phần B–F bên dưới giữ làm tham khảo hosted checkout cũ.
 
 - Nếu chỉ cần public website hiện tại: làm phần A.
 - Nếu muốn thanh toán SePay: làm cả A, B, C; cấu hình tài khoản không thay thế việc bổ sung code ở B.
@@ -20,19 +22,19 @@ https://<NGROK_DOMAIN>
           v
 Vite 127.0.0.1:5173
   |-- /                  -> React
-  |-- /api/...           -> Spring Boot localhost:8082/api/...
-  `-- /files/...         -> Spring Boot localhost:8082/files/...
+  |-- /api/...           -> Spring Boot localhost:8080/api/...
+  `-- /files/...         -> Spring Boot localhost:8080/files/...
 
 Spring Boot -> MariaDB ecobook_db
 Spring Boot -> SePay REST API để đối soát
 Trình duyệt -> SePay hosted checkout để thanh toán
 ```
 
-Một tunnel vào **5173**, không cần tunnel thứ hai vào 8082. URL backend nội bộ và URL public có vai trò khác nhau.
+Một tunnel vào **5173**, không cần tunnel thứ hai vào 8080. URL backend nội bộ và URL public có vai trò khác nhau.
 
 | Giá trị | Ví dụ | Dùng ở đâu |
 | --- | --- | --- |
-| Backend nội bộ | http://localhost:8082 | Vite proxy, API_PROXY_TARGET |
+| Backend nội bộ | http://localhost:8080 | Vite proxy, API_PROXY_TARGET |
 | Frontend nội bộ | http://127.0.0.1:5173 | ngrok upstream |
 | Domain public | https://<NGROK_DOMAIN> | Trình duyệt, PUBLIC_BASE_URL, callback và IPN |
 | Frontend baseURL | /api | axiosClient; giữ nguyên |
@@ -132,7 +134,7 @@ Lưu cấu hình rồi nhấn Run hoặc Debug. Sau khi sửa properties/YAML, S
 Kiểm tra ở terminal khác:
 
 ```powershell
-Invoke-RestMethod 'http://localhost:8082/api/ping'
+Invoke-RestMethod 'http://localhost:8080/api/ping'
 ```
 
 Kết quả phải là phản hồi thành công của backend, không phải connection refused.
@@ -142,16 +144,14 @@ Kết quả phải là phản hồi thành công của backend, không phải co
 ```powershell
 Set-Location 'D:\SE_Nam4\WWW\ProjectBookStore\book-store\frontend'
 
-$env:API_PROXY_TARGET = 'http://localhost:8082'
-$env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS = '<NGROK_DOMAIN>'
-
-npm.cmd install
-npm.cmd run dev -- --port 5173 --strictPort
+npm run dev
 ```
 
-Nếu dependency đã cài thì không cần chạy npm install lại. Vite phải in đúng địa chỉ/cổng 5173; strictPort giúp phát hiện cổng bị chiếm thay vì ngầm chuyển sang 5174.
+Chạy `npm install` một lần nếu chưa cài dependency. Các lần khởi động frontend sau chỉ cần `npm run dev`. Nếu PowerShell chặn `npm.ps1`, dùng `npm.cmd run dev`.
 
-Các biến PowerShell ở bước này chỉ dành cho frontend Vite; backend vẫn đọc YAML/properties và chạy trong IntelliJ như A2. Vite không đọc cấu hình backend/application.yml.
+Cấu hình sẵn trong `frontend/vite.config.ts`: proxy backend mặc định `http://localhost:8080`, cổng frontend `5173`, `strictPort: true` và allowedHosts cho `.ngrok-free.dev`, `.ngrok-free.app`. Với domain thuộc hai đuôi này, không cần đặt `API_PROXY_TARGET` hoặc `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` mỗi lần chạy. Nếu cổng 5173 bị chiếm, Vite báo lỗi thay vì ngầm chuyển sang 5174, giúp tunnel luôn trỏ đúng cổng.
+
+Nếu trước đây đã đặt `$env:API_PROXY_TARGET` thành cổng 8082, mở terminal mới để bỏ giá trị cũ. Nếu có `API_PROXY_TARGET` trong `frontend/.env.local`, sửa thành `API_PROXY_TARGET=http://localhost:8080` hoặc xóa dòng đó để dùng mặc định. Backend vẫn đọc YAML/properties và chạy trong IntelliJ như A2; Vite không đọc cấu hình backend/application.yml.
 
 Trong frontend/src/api/axiosClient.ts giữ:
 
@@ -162,7 +162,7 @@ withCredentials: true,
 
 Trong frontend/vite.config.ts giữ proxy `/api` và `/files` hiện tại. Không trỏ API_PROXY_TARGET ngược về domain ngrok: sẽ tạo vòng proxy. Nếu backend đổi cổng, cập nhật API_PROXY_TARGET và restart Vite.
 
-Cho phép đúng hostname do bạn sở hữu, không đặt allowedHosts=true. [Allowed hosts của Vite](https://vite.dev/config/server-options#server-allowedhosts)
+Nếu dùng domain riêng ngoài hai đuôi ngrok trên, thêm hostname cụ thể vào `server.allowedHosts` trong `frontend/vite.config.ts`. Danh sách hiện tại cho phép mọi subdomain thuộc hai đuôi đó; có thể thu hẹp thành đúng hostname của bạn nếu cần. Không đặt `allowedHosts: true`. [Allowed hosts của Vite](https://vite.dev/config/server-options#server-allowedhosts)
 
 ### A4. Tunnel: terminal thứ hai
 

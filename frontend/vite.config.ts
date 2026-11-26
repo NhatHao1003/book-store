@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./src/test/setup.ts'],
     },
     server: {
+      port: 5173,
+      strictPort: true,
       allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', 'localhost'],
       proxy: {
         '/api': target,

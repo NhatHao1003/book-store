@@ -12,6 +12,11 @@ import java.util.Set;
 @Component
 public class WriteRequestFilter extends OncePerRequestFilter {
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest req) {
+        return "POST".equals(req.getMethod()) && "/api/payments/sepay/ipn".equals(req.getRequestURI());
+    }
+
+    @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
                                     FilterChain chain) throws ServletException, IOException {
         if (req.getRequestURI().startsWith("/api/") && !Set.of("GET", "HEAD", "OPTIONS").contains(req.getMethod()) &&
