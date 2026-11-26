@@ -8,6 +8,7 @@ spring:
     import:
       - optional:file:./.env[.properties]
       - optional:file:./application.properties
+      - optional:file:./application-local.properties
   datasource:
     url: ${DB_URL:jdbc:mariadb://localhost:3306/ecobook_db}
     username: ${DB_USERNAME:root}
@@ -31,6 +32,9 @@ server:
         same-site: lax
         secure: ${COOKIE_SECURE:false}
 app:
+  payments:
+    sepay:
+      enabled: false
   tracking:
     enabled: ${TRACKING_ENABLED:true}
     retention-days: 90

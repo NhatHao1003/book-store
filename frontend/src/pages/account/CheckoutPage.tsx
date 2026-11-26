@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { isAxiosError } from 'axios';
 import { useState, useRef, useEffect } from 'react';
 import { useAppSelector } from '../../store/hooks';
 import { axiosClient, apiError } from '../../api/axiosClient';
@@ -37,12 +38,19 @@ const schema = z.object({
     .trim()
     .min(10, 'Vui lòng nhập địa chỉ đầy đủ (ít nhất 10 ký tự).'),
   note: z.string().max(500, 'Ghi chú tối đa 500 ký tự.'),
+  paymentMethod: z.enum(['COD', 'SEPAY']),
   consent: z
     .boolean()
     .refine((value) => value, 'Vui lòng xác nhận thông tin nhận hàng.'),
 });
 
 type CheckoutForm = z.infer<typeof schema>;
+const attemptSchema = z.object({
+  key: z.uuid(),
+  form: schema,
+  promotionCode: z.string().max(50).nullable().optional(),
+});
+type CheckoutAttempt = z.infer<typeof attemptSchema>;
 
 export default function CheckoutPage() {
   const { items, count, cart, refresh, loading, error, mergePending } =
@@ -51,7 +59,17 @@ export default function CheckoutPage() {
   const user = useAppSelector((s) => s.auth.user);
   const token = useAppSelector((s) => s.auth.token);
   const [submitError, setSubmitError] = useState('');
-  const requestKey = useRef(crypto.randomUUID());
+  const [pending, setPending] = useState<CheckoutAttempt | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const owner = `${user?.id}:${token}`;
+  const currentOwner = useRef(owner);
+  currentOwner.current = owner;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const client = useQueryClient();
   const {
     register,
@@ -60,7 +78,7 @@ export default function CheckoutPage() {
     formState: { errors, isSubmitting },
   } = useForm<CheckoutForm>({
     resolver: zodResolver(schema),
-    defaultValues: { note: '', consent: false },
+    defaultValues: { note: '', consent: false, paymentMethod: 'COD' },
   });
   useEffect(() => {
     if (user)
@@ -71,39 +89,90 @@ export default function CheckoutPage() {
         address: user.address ?? '',
         note: '',
         consent: false,
+        paymentMethod: 'COD',
       });
-  }, [user, reset]);
-  const onSubmit = async (data: CheckoutForm) => {
-    if (mergePending || !items.length || !user || user.role !== 'CUSTOMER')
-      return;
+    setPending(null);
+    setRecovering(false);
+    setStorageError(false);
     setSubmitError('');
+    if (user) {
+      try {
+        const saved = sessionStorage.getItem(`ecobook-checkout:${user.id}`);
+        if (saved) setPending(attemptSchema.parse(JSON.parse(saved)));
+      } catch {
+        setStorageError(true);
+        setSubmitError('Không đọc được yêu cầu đặt hàng đã lưu. Kiểm tra lịch sử đơn hàng trước khi đặt lại.');
+      }
+    }
+  }, [user, reset]);
+  const submitAttempt = async (attempt: CheckoutAttempt, recoverOnly = true) => {
+    if (!user || !token || user.role !== 'CUSTOMER' || recovering || mergePending) return;
+    const accountId = user.id;
+    const data = attempt.form;
+    setSubmitError('');
+    setRecovering(true);
     try {
       const { data: receipt } = await axiosClient.post<OrderReceipt>(
-        '/orders',
+        recoverOnly ? '/orders?recoverOnly=true' : '/orders',
         {
           receiverName: data.fullName,
           receiverPhone: data.phone,
           email: data.email,
           shippingAddress: data.address,
           note: data.note,
-          paymentMethod: 'COD',
-          promotionCode: cart?.promotionCode,
+          paymentMethod: data.paymentMethod,
+          promotionCode: attempt.promotionCode,
         },
-        { headers: { 'Idempotency-Key': requestKey.current } },
+        { headers: { 'Idempotency-Key': attempt.key, Authorization: `Bearer ${token}` } },
       );
-      await refresh();
+      if (!mounted.current || currentOwner.current !== owner) return;
+      if (!Number.isSafeInteger(receipt.id) || receipt.id <= 0)
+        throw new Error('Phản hồi đặt hàng chưa xác định. Vui lòng thử lại cùng yêu cầu.');
+      try { sessionStorage.removeItem(`ecobook-checkout:${accountId}`); } catch { /* A retry returns this same order. */ }
+      setPending(null);
+      navigate('/checkout/success?order=' + receipt.id, { state: receipt, replace: true });
+      void refresh().catch(() => {});
       void client.invalidateQueries({ queryKey: ['books'] });
       void client.invalidateQueries({ queryKey: ['recommendations'] });
-      navigate('/checkout/success?order=' + receipt.id, {
-        state: receipt,
-        replace: true,
-      });
     } catch (e) {
-      setSubmitError(apiError(e));
-      void refresh();
+      if (mounted.current && currentOwner.current === owner) {
+        if (isAxiosError(e) && e.response?.data?.code === 'CHECKOUT_RECONFIRM_REQUIRED') {
+          try {
+            await refresh();
+            if (!mounted.current || currentOwner.current !== owner) return;
+            reset({ ...attempt.form, consent: false });
+          } catch {
+            setSubmitError('Chưa tải được giỏ hiện tại. Vui lòng thử lại yêu cầu trước.');
+            return;
+          }
+        }
+        if (isAxiosError(e) && ([400, 403, 422].includes(e.response?.status ?? 0)
+          || ['SEPAY_DISABLED', 'INSUFFICIENT_STOCK', 'BOOK_UNAVAILABLE', 'INVALID_PAYMENT_AMOUNT', 'CHECKOUT_RECONFIRM_REQUIRED']
+            .includes(e.response?.data?.code))) {
+          try {
+            sessionStorage.removeItem(`ecobook-checkout:${accountId}`);
+            setPending(null);
+          } catch { /* Retain the request if storage is unavailable. */ }
+        }
+        setSubmitError(apiError(e));
+      }
+    } finally {
+      if (mounted.current && currentOwner.current === owner) setRecovering(false);
     }
   };
-  if (loading || error || mergePending) return null;
+  const onSubmit = async (data: CheckoutForm) => {
+    if (mergePending || !items.length || !user || user.role !== 'CUSTOMER' || pending || storageError) return;
+    const attempt = { key: crypto.randomUUID(), form: data, promotionCode: cart?.promotionCode };
+    try {
+      sessionStorage.setItem(`ecobook-checkout:${user.id}`, JSON.stringify(attempt));
+    } catch {
+      setSubmitError('Không lưu được yêu cầu đặt hàng. Vui lòng cho phép sessionStorage rồi thử lại.');
+      return;
+    }
+    setPending(attempt);
+    await submitAttempt(attempt, false);
+  };
+  if ((loading || error || mergePending) && !pending && !storageError) return null;
   if (!token || !user)
     return (
       <main className="container inner-page empty-state panel">
@@ -127,6 +196,19 @@ export default function CheckoutPage() {
         >
           Về trang chủ
         </Link>
+      </main>
+    );
+  if (pending || storageError)
+    return (
+      <main className="container inner-page panel">
+        <h1>Kiểm tra yêu cầu đặt hàng</h1>
+        <p>Tiếp tục yêu cầu trước để tránh tạo đơn trùng khi mất kết nối.</p>
+        {submitError && <p role="alert">{submitError}</p>}
+        {mergePending && <p role="status">Đang gộp giỏ hàng, vui lòng chờ trước khi thử lại.</p>}
+        {pending && <button className="button" disabled={recovering || mergePending} onClick={() => void submitAttempt(pending)}>
+          {recovering ? 'Đang kiểm tra…' : 'Thử lại yêu cầu đặt hàng'}
+        </button>}
+        <Link to="/account">Xem lịch sử đơn hàng</Link>
       </main>
     );
   if (!items.length)
@@ -164,7 +246,7 @@ export default function CheckoutPage() {
       <div className="demo-notice">
         <Info size={18} />
         <span>
-          <strong>Đặt hàng COD.</strong> Thông tin của bạn được gửi đến cửa hàng
+          <strong>Đặt hàng.</strong> Thông tin của bạn được gửi đến cửa hàng
           để tạo đơn và giao sách.
         </span>
       </div>
@@ -320,9 +402,8 @@ export default function CheckoutPage() {
               <label className="method-option">
                 <input
                   type="radio"
-                  name="paymentMethod"
                   value="COD"
-                  defaultChecked
+                  {...register('paymentMethod')}
                 />
                 <Banknote size={25} />
                 <div>
@@ -330,6 +411,14 @@ export default function CheckoutPage() {
                   <p>Kiểm tra thông tin và thanh toán cho người giao hàng.</p>
                 </div>
                 <CheckCircle2 size={20} />
+              </label>
+              <label className="method-option">
+                <input type="radio" value="SEPAY" {...register('paymentMethod')} />
+                <Banknote size={25} />
+                <div>
+                  <strong>Chuyển khoản SePay</strong>
+                  <p>Quét mã QR và chuyển đúng số tiền, nội dung của đơn hàng.</p>
+                </div>
               </label>
               <label className="consent">
                 <input

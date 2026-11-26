@@ -26,3 +26,4 @@
 **/*.p12
 **/*.jks
 /docs/superpowers/
+/backend/application-local.properties

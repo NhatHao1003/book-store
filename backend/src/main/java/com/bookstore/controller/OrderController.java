@@ -30,9 +30,10 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<OrderResponse> place(Authentication auth,
                                                @RequestHeader(value = "Idempotency-Key", required = false) String key,
+                                               @RequestParam(defaultValue = "false") boolean recoverOnly,
                                                @Valid @RequestBody CheckoutRequest r,
                                                HttpServletRequest request, HttpServletResponse response) {
-        var result = orders.place((Long) auth.getPrincipal(), key, r);
+        var result = orders.place((Long) auth.getPrincipal(), key, r, recoverOnly);
         var order = result.order();
         if (result.created() && tracking.enabled())
             tracking.recordServer(ActivityEventType.ORDER_CREATED, visitors.resolve(request, response, auth), null,

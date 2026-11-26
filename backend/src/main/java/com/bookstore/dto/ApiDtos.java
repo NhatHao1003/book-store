@@ -63,7 +63,7 @@ public final class ApiDtos {
                                   @NotBlank @Email @Size(max = 255) String email,
                                   @NotBlank @Size(min = 10, max = 1000) String shippingAddress,
                                   @Size(max = 500) String note,
-                                  @NotBlank @Pattern(regexp = "COD") String paymentMethod,
+                                  @NotBlank @Pattern(regexp = "COD|SEPAY") String paymentMethod,
                                   @Size(max = 50) String promotionCode) {
     }
 

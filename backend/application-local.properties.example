@@ -1,0 +1,11 @@
+# Copy to application-local.properties (ignored). Enable only after applying V8 and filling real values.
+app.payments.sepay.enabled=false
+app.payments.sepay.webhook-api-key=
+app.payments.sepay.bank-code=
+app.payments.sepay.gateway=
+app.payments.sepay.account-number=
+# BIDV personal API: keep account-number as the main account; QR receives into this VA.
+app.payments.sepay.virtual-account=
+app.payments.sepay.account-name=
+# Match the public frontend origin used to sign in.
+FRONTEND_ORIGINS=https://defeat-city-childless.ngrok-free.dev,http://localhost:5173,http://127.0.0.1:5173
