@@ -5,65 +5,27 @@ import type { PropsWithChildren } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { axiosClient } from '../../api/axiosClient';
 import { useSearch } from './useSearch';
-import type { SearchMode } from './searchTypes';
-
 vi.mock('../../api/axiosClient', () => ({ axiosClient: { get: vi.fn() } }));
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
-
-it('omits semantic pagination and uses separate caches for keyword and semantic', async () => {
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+it('requests one paged contract without modes and cancels superseded searches', async () => {
+  const signals: AbortSignal[] = [];
   vi.mocked(axiosClient.get).mockImplementation(async (_url, config) => {
-    const { mode } = config?.params as { mode: SearchMode };
-    return {
-      data:
-        mode === 'semantic'
-          ? { items: [], limit: 20, search: { mode, status: 'READY' } }
-          : {
-              items: [],
-              page: 0,
-              size: 15,
-              totalItems: 0,
-              totalPages: 0,
-              search: { mode },
-            },
-    };
+    const params = config?.params as { q: string; page: number };
+    signals.push(config?.signal as AbortSignal);
+    if (params.q === 'old') return new Promise(() => {});
+    return { data: { items: [], page: params.page, size: 15, totalItems: 20, totalPages: 2,
+      search: { status: 'READY', message: '', effectiveSort: 'relevance', totalRelation: 'CANDIDATE_WINDOW', candidateLimit: 100, truncated: false } } };
   });
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  const wrapper = ({ children }: PropsWithChildren) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  const { result, rerender, unmount } = renderHook(
-    ({ mode, page }) =>
-      useSearch({
-        mode,
-        page,
-        q: 'học Java',
-        sort: 'price_asc',
-        maxPrice: 200000,
-      }),
-    { initialProps: { mode: 'semantic' as SearchMode, page: 9 }, wrapper },
-  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result, rerender, unmount } = renderHook(({ q, page }) => useSearch({ q, page, sort: 'relevance', maxPrice: 200000 }), { initialProps: { q: 'old', page: 0 }, wrapper });
+  await waitFor(() => expect(signals).toHaveLength(1));
+  rerender({ q: 'Java', page: 0 });
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
-  expect(axiosClient.get).toHaveBeenCalledWith(
-    '/books',
-    expect.objectContaining({
-      params: { mode: 'semantic', q: 'học Java', maxPrice: 200000 },
-      signal: expect.any(AbortSignal),
-    }),
-  );
-  rerender({ mode: 'semantic', page: 3 });
-  expect(axiosClient.get).toHaveBeenCalledTimes(1);
-  rerender({ mode: 'keyword', page: 0 });
-  await waitFor(() =>
-    expect(result.current.data && 'totalPages' in result.current.data).toBe(
-      true,
-    ),
-  );
-  expect(axiosClient.get).toHaveBeenCalledTimes(2);
-  unmount();
-  client.clear();
+  expect(signals[0].aborted).toBe(true);
+  expect(axiosClient.get).toHaveBeenLastCalledWith('/books', expect.objectContaining({ params: { q: 'Java', page: 0, sort: 'relevance', maxPrice: 200000, size: 15 }, signal: expect.any(AbortSignal) }));
+  rerender({ q: 'Java', page: 1 });
+  await waitFor(() => expect(result.current.data?.page).toBe(1));
+  expect(result.current.data?.search.totalRelation).toBe('CANDIDATE_WINDOW');
+  unmount(); client.clear();
 });

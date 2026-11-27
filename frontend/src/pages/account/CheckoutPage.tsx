@@ -53,7 +53,7 @@ const attemptSchema = z.object({
 type CheckoutAttempt = z.infer<typeof attemptSchema>;
 
 export default function CheckoutPage() {
-  const { items, count, cart, refresh, loading, error, mergePending } =
+  const { items, count, cart, refresh, loading, error, mergePending, busy } =
     useCart();
   const navigate = useNavigate();
   const user = useAppSelector((s) => s.auth.user);
@@ -71,6 +71,7 @@ export default function CheckoutPage() {
     return () => { mounted.current = false; };
   }, []);
   const client = useQueryClient();
+  const cartUpdating = busy && !loading && !error && !mergePending;
   const {
     register,
     handleSubmit,
@@ -106,7 +107,7 @@ export default function CheckoutPage() {
     }
   }, [user, reset]);
   const submitAttempt = async (attempt: CheckoutAttempt, recoverOnly = true) => {
-    if (!user || !token || user.role !== 'CUSTOMER' || recovering || mergePending) return;
+    if (!user || !token || user.role !== 'CUSTOMER' || recovering || mergePending || cartUpdating) return;
     const accountId = user.id;
     const data = attempt.form;
     setSubmitError('');
@@ -136,10 +137,12 @@ export default function CheckoutPage() {
       void client.invalidateQueries({ queryKey: ['recommendations'] });
     } catch (e) {
       if (mounted.current && currentOwner.current === owner) {
-        if (isAxiosError(e) && e.response?.data?.code === 'CHECKOUT_RECONFIRM_REQUIRED') {
+        const voucherRejected = isAxiosError(e) && ['INVALID_PROMOTION', 'PROMOTION_MINIMUM'].includes(e.response?.data?.code);
+        if (isAxiosError(e) && (e.response?.data?.code === 'CHECKOUT_RECONFIRM_REQUIRED' || voucherRejected)) {
           try {
-            await refresh();
+            await refresh({ throwOnError: true });
             if (!mounted.current || currentOwner.current !== owner) return;
+            void client.invalidateQueries({ queryKey: ['available-vouchers', `account:${accountId}`] });
             reset({ ...attempt.form, consent: false });
           } catch {
             setSubmitError('Chưa tải được giỏ hiện tại. Vui lòng thử lại yêu cầu trước.');
@@ -161,7 +164,7 @@ export default function CheckoutPage() {
     }
   };
   const onSubmit = async (data: CheckoutForm) => {
-    if (mergePending || !items.length || !user || user.role !== 'CUSTOMER' || pending || storageError) return;
+    if (busy || mergePending || !items.length || !user || user.role !== 'CUSTOMER' || pending || storageError) return;
     const attempt = { key: crypto.randomUUID(), form: data, promotionCode: cart?.promotionCode };
     try {
       sessionStorage.setItem(`ecobook-checkout:${user.id}`, JSON.stringify(attempt));
@@ -205,10 +208,10 @@ export default function CheckoutPage() {
         <p>Tiếp tục yêu cầu trước để tránh tạo đơn trùng khi mất kết nối.</p>
         {submitError && <p role="alert">{submitError}</p>}
         {mergePending && <p role="status">Đang gộp giỏ hàng, vui lòng chờ trước khi thử lại.</p>}
-        {pending && <button className="button" disabled={recovering || mergePending} onClick={() => void submitAttempt(pending)}>
+        {pending && <button className="button" disabled={recovering || mergePending || cartUpdating} onClick={() => void submitAttempt(pending)}>
           {recovering ? 'Đang kiểm tra…' : 'Thử lại yêu cầu đặt hàng'}
         </button>}
-        <Link to="/account">Xem lịch sử đơn hàng</Link>
+        <Link to="/account?tab=orders">Xem lịch sử đơn hàng</Link>
       </main>
     );
   if (!items.length)

@@ -10,6 +10,8 @@ import org.springframework.web.client.RestClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.time.Clock;
 import com.bookstore.ai.AiStatusService;
 
 /** Spring AI quản lý Document/VectorStore; adapter này yêu cầu Google tạo vector. */
@@ -17,11 +19,22 @@ import com.bookstore.ai.AiStatusService;
 public final class GeminiEmbeddingModel implements EmbeddingModel {
     public static final String MODEL = "models/gemini-embedding-001";
     private final RestClient client;
+    private final RestClient queryClient;
     private final AiStatusService status;
+    private final Clock clock;
+    private final Map<CacheKey, CachedVector> queries = new LinkedHashMap<>();
+    private record CacheKey(String model, int dimensions, String query) { }
+    private record CachedVector(float[] vector, java.time.Instant expires) { }
 
     public GeminiEmbeddingModel(RestClient client,AiStatusService status) {
-        this.client = client;
-        this.status=status;
+        this(client, client, status, Clock.systemUTC());
+    }
+
+    GeminiEmbeddingModel(RestClient queryClient, RestClient documentClient, AiStatusService status, Clock clock) {
+        this.client = documentClient;
+        this.queryClient = queryClient;
+        this.status = status;
+        this.clock = clock;
     }
 
     @Override
@@ -37,7 +50,19 @@ public final class GeminiEmbeddingModel implements EmbeddingModel {
 
     @Override
     public float[] embed(String query) {
-        return embedTexts(List.of(query), "RETRIEVAL_QUERY").getResult().getOutput();
+        String trimmed = query.trim();
+        var key = new CacheKey(MODEL, dimensions(), trimmed);
+        synchronized (queries) {
+            queries.entrySet().removeIf(entry -> !clock.instant().isBefore(entry.getValue().expires()));
+            var cached = queries.get(key);
+            if (cached != null) return cached.vector().clone();
+        }
+        var vector = embedTexts(List.of(trimmed), "RETRIEVAL_QUERY").getResult().getOutput();
+        synchronized (queries) {
+            if (queries.size() >= 256) queries.remove(queries.keySet().iterator().next());
+            queries.put(key, new CachedVector(vector.clone(), clock.instant().plusSeconds(60)));
+        }
+        return vector;
     }
 
     @Override
@@ -59,7 +84,8 @@ public final class GeminiEmbeddingModel implements EmbeddingModel {
                 taskType, "outputDimensionality",
                 768)).toList();
         try {
-            var result = client.post().uri("/v1beta/" + MODEL + ":batchEmbedContents")
+            var transport = "RETRIEVAL_QUERY".equals(taskType) ? queryClient : client;
+            var result = transport.post().uri("/v1beta/" + MODEL + ":batchEmbedContents")
                     .body(Map.of("requests", requests)).retrieve().body(BatchResponse.class);
             if (result == null || result.embeddings() == null || result.embeddings().size() != texts.size()) {
                 throw new IllegalStateException("Gemini không trả đủ vector.");

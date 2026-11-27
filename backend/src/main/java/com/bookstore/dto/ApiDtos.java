@@ -7,6 +7,9 @@ import java.time.Instant;
 import java.util.List;
 
 public final class ApiDtos {
+    public record AvailableVoucher(Long id,String code,String name,String discountType,BigDecimal discountValue,
+            BigDecimal minOrderValue,BigDecimal maxDiscountAmount,Instant endAt,boolean eligible,
+            String reasonCode,BigDecimal missingAmount,BigDecimal discountAmount) {}
     private ApiDtos() {
     }
 

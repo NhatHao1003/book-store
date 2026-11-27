@@ -25,6 +25,8 @@ beforeEach(() => {
 it('shows admin navigation and preserves route guard', () => {
   const view = render(<MemoryRouter initialEntries={['/admin/books']}><Routes><Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}><Route path="books" element={<p>Nội dung sách</p>} /></Route></Routes></MemoryRouter>);
   expect(screen.getByRole('link', { name: /Tích hợp AI/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Thể loại' }).getAttribute('href')).toBe('/admin/categories');
+  expect(screen.getByRole('link', { name: 'Khuyến mãi' }).getAttribute('href')).toBe('/admin/promotions');
   expect(screen.getByText('Nội dung sách')).toBeTruthy(); view.unmount();
   state.auth.user.role = 'CUSTOMER';
   render(<MemoryRouter><AdminRoute><AdminLayout /></AdminRoute></MemoryRouter>);

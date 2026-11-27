@@ -1,6 +1,6 @@
 package com.bookstore.search;
 
-import com.bookstore.exception.BusinessException;
+import com.bookstore.search.SearchDtos.CatalogResponse;
 import com.bookstore.search.SearchDtos.SearchRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -10,19 +10,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/books")
 public class SearchController {
     private final SearchService search;
-
-    public SearchController(SearchService search) {
-        this.search = search;
-    }
+    public SearchController(SearchService search) { this.search = search; }
 
     @GetMapping
-    @Operation(summary = "Tìm sách: keyword hoặc semantic",
-            description = "keyword: lọc/sort/phân trang SQL. semantic: tối đa 20 sách theo nhu cầu, không phân trang; AI lỗi trả 503, không tự đổi keyword.")
-    public Object list(@Valid @ModelAttribute SearchRequest request) {
-        return switch (request.getMode()) {
-            case "keyword" -> search.searchKeyword(request);
-            case "semantic" -> search.searchByNeed(request);
-            default -> throw new BusinessException(400, "INVALID_MODE", "Chọn tìm thông thường hoặc tìm theo nhu cầu.");
-        };
+    @Operation(summary = "Tìm sách kết hợp từ khóa và nhu cầu",
+            description = "Một danh sách có phân trang; truy vấn rỗng duyệt SQL, tìm kiếm giới hạn cửa sổ 100 sách phù hợp.")
+    public CatalogResponse list(@Valid @ModelAttribute SearchRequest request) {
+        return search.search(request);
     }
 }

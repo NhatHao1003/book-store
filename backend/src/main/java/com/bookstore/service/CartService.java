@@ -95,6 +95,12 @@ public class CartService {
         return carts.findByAccountId(accountId).map(this::response).orElseGet(() -> calculate(Map.of(), null));
     }
 
+    public List<AvailableVoucher> availableVouchers(Long accountId) {
+        var current=carts.findByAccountId(accountId)
+                .map(c -> calculate(quantities(c),null)).orElseGet(() -> calculate(Map.of(),null));
+        return promotions.available(current.subtotal(),!current.items().isEmpty());
+    }
+
     private CartResponse response(Cart cart) {
         return calculate(quantities(cart), cart.promotionCode);
     }

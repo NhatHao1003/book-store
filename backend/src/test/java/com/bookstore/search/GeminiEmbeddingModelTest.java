@@ -17,6 +17,78 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class GeminiEmbeddingModelTest {
     @Test
+    void queryAndIndexingUseTheirOwnHttpClients() throws Exception {
+        var queryBuilder = RestClient.builder().baseUrl("http://query.local");
+        var documentBuilder = RestClient.builder().baseUrl("http://document.local");
+        var queryServer = MockRestServiceServer.bindTo(queryBuilder).build();
+        var documentServer = MockRestServiceServer.bindTo(documentBuilder).build();
+        float[] vector = new float[768]; vector[0] = 1;
+        var json = new ObjectMapper().writeValueAsString(Map.of("embeddings", List.of(Map.of("values", vector))));
+        queryServer.expect(requestTo("http://query.local/v1beta/" + GeminiEmbeddingModel.MODEL + ":batchEmbedContents"))
+                .andExpect(jsonPath("$.requests[0].taskType").value("RETRIEVAL_QUERY"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        documentServer.expect(requestTo("http://document.local/v1beta/" + GeminiEmbeddingModel.MODEL + ":batchEmbedContents"))
+                .andExpect(jsonPath("$.requests[0].taskType").value("RETRIEVAL_DOCUMENT"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        var model = new GeminiEmbeddingModel(queryBuilder.build(), documentBuilder.build(),
+                new com.bookstore.ai.AiStatusService(), java.time.Clock.systemUTC());
+        model.embed("same");
+        model.embed(new Document("same"));
+        queryServer.verify(); documentServer.verify();
+    }
+    @Test
+    void cacheExpiresAndEvictsOldestAfter256Queries() throws Exception {
+        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        float[] vector = new float[768]; vector[0] = 1;
+        var json = new ObjectMapper().writeValueAsString(Map.of("embeddings", List.of(Map.of("values", vector))));
+        server.expect(org.springframework.test.web.client.ExpectedCount.times(260), anything())
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        var now = new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.EPOCH);
+        var clock = new java.time.Clock() {
+            public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            public java.time.Instant instant() { return now.get(); }
+        };
+        var client = builder.build();
+        var model = new GeminiEmbeddingModel(client, client, new com.bookstore.ai.AiStatusService(), clock);
+        for (int i = 0; i < 257; i++) model.embed("query" + i);
+        model.embed("query0"); // evicted
+        now.set(java.time.Instant.EPOCH.plusSeconds(60));
+        model.embed("query0"); // expired at TTL boundary
+        model.call(new EmbeddingRequest(List.of("query0"), null)); // documents bypass query cache
+        server.verify();
+    }
+    @Test
+    void failuresAreNotCached() throws Exception {
+        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        float[] vector = new float[768]; vector[0] = 1;
+        var json = new ObjectMapper().writeValueAsString(Map.of("embeddings", List.of(Map.of("values", vector))));
+        server.expect(anything()).andRespond(withServerError());
+        server.expect(anything()).andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        var model = new GeminiEmbeddingModel(builder.build(), new com.bookstore.ai.AiStatusService());
+        assertThrows(RuntimeException.class, () -> model.embed("query"));
+        assertEquals(1f, model.embed("query")[0]);
+        assertEquals(1f, model.embed(" query ")[0]);
+        server.verify();
+    }
+    @Test
+    void cachesSuccessfulTrimmedQueryWithoutSharingMutableVectors() throws Exception {
+        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        float[] vector = new float[768];
+        vector[0] = 1;
+        var json = new ObjectMapper().writeValueAsString(Map.of("embeddings", List.of(Map.of("values", vector))));
+        server.expect(anything()).andExpect(jsonPath("$.requests[0].content.parts[0].text").value("query"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        var model = new GeminiEmbeddingModel(builder.build(), new com.bookstore.ai.AiStatusService());
+        var first = model.embed(" query ");
+        first[0] = 42;
+        assertEquals(1f, model.embed("query")[0]);
+        server.verify();
+    }
+    @Test
     @SuppressWarnings("unchecked")
     void vectorStoreUsesDocumentBatchAndQueryPaths() throws Exception {
         var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");

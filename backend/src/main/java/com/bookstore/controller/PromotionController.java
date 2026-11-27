@@ -18,4 +18,9 @@ public class PromotionController {
     public PromotionResponse apply(Authentication auth, @Valid @RequestBody PromotionRequest r) {
         return cart.apply((Long) auth.getPrincipal(), r.code());
     }
+
+    @GetMapping("/api/promotions/available")
+    public java.util.List<AvailableVoucher> available(Authentication auth) {
+        return cart.availableVouchers((Long) auth.getPrincipal());
+    }
 }

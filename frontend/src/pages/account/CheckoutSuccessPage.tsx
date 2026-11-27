@@ -77,7 +77,7 @@ export default function CheckoutSuccessPage() {
         </section>
       )}
       <nav className="checkout-result-actions" aria-label="Thao tác sau đặt hàng">
-        <Link to="/account" className="button outline">Xem lịch sử đơn hàng</Link>
+        <Link to="/account?tab=orders" className="button outline">Xem lịch sử đơn hàng</Link>
         <Link to="/" className="checkout-continue-link">Tiếp tục khám phá sách <ArrowRight size={16} /></Link>
       </nav>
     </main>

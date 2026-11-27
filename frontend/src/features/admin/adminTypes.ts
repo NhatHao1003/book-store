@@ -1,6 +1,11 @@
 import type { Page } from '../../api/contracts';
 export type { Page };
 export interface ListParams { q?: string; status?: string; categoryId?: number; from?: string; to?: string; page: number; size: number }
+export interface CategoryWriteRequest { name: string; slug: string }
+export interface CategoryRow extends CategoryWriteRequest { id: number; bookCount: number }
+export interface PromotionUpdateRequest { name: string; discountValue: number; minOrderValue: number; maxDiscountAmount: number; usageLimit: number; startAt: string; endAt: string; active: boolean }
+export interface PromotionCreateRequest extends PromotionUpdateRequest { code: string }
+export interface PromotionRow extends Omit<PromotionCreateRequest, 'maxDiscountAmount'> { id: number; discountType: string; maxDiscountAmount: number | null; usedCount: number; status: string }
 export interface BookWriteRequest {
   title: string; categoryId: number; authorId: number | null; publisherId: number | null;
   price: number; originalPrice: number; stock: number; coverUrl: string; description: string | null;

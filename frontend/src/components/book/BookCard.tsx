@@ -6,6 +6,7 @@ import type { Book } from '../../types/book';
 import { useCart } from '../../hooks/useCart';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from './BookCover';
+import FavoriteButton from './FavoriteButton';
 import { trackEvent } from '../../features/tracking/trackEvent';
 
 export default function BookCard({
@@ -42,6 +43,7 @@ export default function BookCard({
     (items.find((i) => i.book.id === book.id)?.quantity ?? 0) >= book.stock;
   return (
     <article className="book-card">
+      <FavoriteButton id={book.id} title={book.title} />
       <Link
         className="book-cover-link"
         to={`/books/${book.id}`}

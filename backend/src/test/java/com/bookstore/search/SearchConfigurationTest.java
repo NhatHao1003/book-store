@@ -16,6 +16,21 @@ class SearchConfigurationTest {
             .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class));
 
     @Test
+    void queryAndDocumentHaveIndependentTransportTimeouts() {
+        context.withPropertyValues("app.search.semantic.enabled=true", "app.search.semantic.api-key=local-test-key")
+                .run(app -> {
+                    var model = app.getBean(EmbeddingModel.class);
+                    var query = org.springframework.test.util.ReflectionTestUtils.getField(model, "queryClient");
+                    var document = org.springframework.test.util.ReflectionTestUtils.getField(model, "client");
+                    var queryFactory = org.springframework.test.util.ReflectionTestUtils.getField(query, "clientRequestFactory");
+                    var documentFactory = org.springframework.test.util.ReflectionTestUtils.getField(document, "clientRequestFactory");
+                    assertThat(org.springframework.test.util.ReflectionTestUtils.getField(queryFactory, "readTimeout"))
+                            .isEqualTo(java.time.Duration.ofSeconds(3));
+                    assertThat(org.springframework.test.util.ReflectionTestUtils.getField(documentFactory, "readTimeout"))
+                            .isEqualTo(java.time.Duration.ofSeconds(15));
+                });
+    }
+    @Test
     void disabledDoesNotRequireKeyModelOrVectorTable() {
         context.withPropertyValues("app.search.semantic.enabled=false", "GEMINI_API_KEY=")
                 .run(app -> {

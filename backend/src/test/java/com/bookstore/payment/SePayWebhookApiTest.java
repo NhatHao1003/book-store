@@ -61,6 +61,8 @@ class SePayWebhookApiTest {
     @Autowired BookRepository books;
     @Autowired CategoryRepository categories;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired com.bookstore.repository.PromotionRepository promotions;
+    @Autowired com.bookstore.service.PromotionService promotionService;
     Order order;
 
     @BeforeEach
@@ -82,6 +84,24 @@ class SePayWebhookApiTest {
     }
 
     @Test
+    void fullyDiscountedSepayRollsBackVoucherStockAndCart() {
+        var account=new Account(); account.fullName="Buyer"; account.email=UUID.randomUUID()+"@test.local";
+        account.role="CUSTOMER"; account.status="ACTIVE"; account.passwordHash="!test"; accounts.saveAndFlush(account);
+        var category=new Category(); category.name="Zero total "+UUID.randomUUID(); category.slug=UUID.randomUUID().toString(); categories.saveAndFlush(category);
+        var book=new Book(); book.title="Free book"; book.category=category; book.status="ACTIVE"; book.stock=2;
+        book.price=new BigDecimal("500000"); book.originalPrice=book.price; book.coverUrl=""; books.saveAndFlush(book);
+        var voucher=new com.bookstore.entity.Promotion(); voucher.code=("FREE_"+UUID.randomUUID()).toUpperCase(java.util.Locale.ROOT); voucher.name="Free";
+        voucher.discountType="PERCENT"; voucher.discountValue=new BigDecimal("100"); voucher.minOrderValue=BigDecimal.ZERO;
+        voucher.maxDiscountAmount=new BigDecimal("999999"); voucher.usageLimit=1; voucher.active=true;
+        voucher.startAt=Instant.now().minusSeconds(60); voucher.endAt=Instant.now().plusSeconds(600); promotions.saveAndFlush(voucher);
+        cartService.change(account.id,book.id,1,true); long before=orders.count();
+        var request=new CheckoutRequest("Buyer","0901234567",account.email,"123 Test Street","","SEPAY",voucher.code);
+        assertEquals("INVALID_PAYMENT_AMOUNT",assertThrows(BusinessException.class,()->orderService.place(account.id,UUID.randomUUID().toString(),request)).code);
+        assertEquals(before,orders.count()); assertEquals(0,promotions.findById(voucher.id).orElseThrow().usedCount);
+        assertEquals(2,books.findById(book.id).orElseThrow().stock); assertEquals(1,cartService.get(account.id).count());
+    }
+
+    @Test
     void createsSepayFromCartAndNeverDecreasesStockTwice() throws Exception {
         var account = new Account();
         account.fullName = "Buyer";
@@ -91,7 +111,7 @@ class SePayWebhookApiTest {
         account.passwordHash = "!test";
         accounts.saveAndFlush(account);
         var category = new Category();
-        category.name = "Payment test";
+        category.name = "Payment test " + UUID.randomUUID();
         category.slug = UUID.randomUUID().toString();
         categories.saveAndFlush(category);
         var book = new Book();
@@ -104,9 +124,14 @@ class SePayWebhookApiTest {
         book.stock = 5;
         book.coverUrl = "";
         books.saveAndFlush(book);
+        var voucher=new com.bookstore.entity.Promotion();
+        voucher.code=("SEPAY_"+UUID.randomUUID()).toUpperCase(java.util.Locale.ROOT); voucher.name="Payment voucher"; voucher.discountType="PERCENT";
+        voucher.discountValue=BigDecimal.TEN; voucher.minOrderValue=BigDecimal.ZERO; voucher.maxDiscountAmount=new BigDecimal("50000");
+        voucher.usageLimit=10; voucher.active=true; voucher.startAt=Instant.now().minusSeconds(60); voucher.endAt=Instant.now().plusSeconds(3600);
+        promotions.saveAndFlush(voucher);
         cartService.change(account.id, book.id, 1, true);
         var request = new CheckoutRequest("Buyer", "0901234567", account.email,
-                "123 Test Street", "", "SEPAY", null);
+                "123 Test Street", "", "SEPAY", voucher.code);
         String key = UUID.randomUUID().toString();
         var buyer = new UsernamePasswordAuthenticationToken(account.id, null,
                 List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
@@ -118,6 +143,11 @@ class SePayWebhookApiTest {
         var placed = orderService.place(account.id, key, request);
         assertEquals("SEPAY", placed.order().paymentMethod());
         assertEquals("UNPAID", placed.order().paymentStatus());
+        assertEquals(1,promotions.findById(voucher.id).orElseThrow().usedCount);
+        var originalInfo=service.transferInfo(placed.order().id(),account.id);
+        promotionService.update(voucher.id,new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Changed",new BigDecimal("90"),
+                BigDecimal.ZERO,new BigDecimal("90000"),10,voucher.startAt,voucher.endAt,false));
+        assertEquals(originalInfo,service.transferInfo(placed.order().id(),account.id));
         assertEquals(4, books.findById(book.id).orElseThrow().stock);
         assertFalse(orderService.place(account.id, key, request).created());
         mvc.perform(post("/api/orders?recoverOnly=true").with(authentication(buyer))
@@ -127,8 +157,11 @@ class SePayWebhookApiTest {
         var info = service.transferInfo(placed.order().id(), account.id);
         service.receive(new SePayDtos.WebhookRequest(1000000 + placed.order().id(), "Vietcombank", "123456789",
                 info.transferContent(), "payment", "in", info.amount(), "BANK", null));
+        service.receive(new SePayDtos.WebhookRequest(1000000 + placed.order().id(), "Vietcombank", "123456789",
+                info.transferContent(), "payment", "in", info.amount(), "BANK", null));
         assertEquals("PAID", orders.findById(placed.order().id()).orElseThrow().paymentStatus);
         assertEquals(4, books.findById(book.id).orElseThrow().stock);
+        assertEquals(1,promotions.findById(voucher.id).orElseThrow().usedCount);
     }
 
     @Test

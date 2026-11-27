@@ -19,8 +19,8 @@ Baseline có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 
 |---|---|---|
 | GET | `/api/ping`, `/actuator/health` | Kiểm tra dịch vụ |
 | GET | `/api/categories` | Thể loại |
-| GET | `/api/books?mode=keyword&q=&sort=newest&page=0&size=15` | Tìm tên/tác giả/thể loại/NXB/mô tả, phân trang SQL; categoryId/minPrice/maxPrice/inStock |
-| GET | `/api/books?mode=semantic&q=nhu+cầu` | Tìm Gemini vector, lọc catalog, tối đa 20 sách; không phân trang |
+| GET | `/api/books?q=&sort=featured&page=0&size=15` | Duyệt catalog SQL, không AI; categoryId/minPrice/maxPrice/inStock |
+| GET | `/api/books?q=nhu+cầu&sort=relevance&page=0&size=15` | Hybrid keyword + semantic, một response phân trang, không mode |
 | GET | `/api/books/{id}` | Chi tiết sách ACTIVE |
 | GET | `/api/recommendations?preferredCategoryIds=1&preferredCategoryIds=3` | Tối đa 5 sách gợi ý; sở thích là tùy chọn, chỉ lịch sử tài khoản đã xác thực mới được dùng |
 | GET | `/api/books/{id}/reviews` | Public, review hiển thị và tổng hợp sao/phân trang |
@@ -50,65 +50,65 @@ Mã seed `ECO10`: giảm 10%, tối đa 30.000₫ từ 150.000₫; `SACH20K`: gi
 
 Đã có chatbot, tìm kiếm ngữ nghĩa, quản trị sách/tài khoản/đơn hàng, thông tin AI, analytics và đánh giá sách/kiểm duyệt. Xem [hướng dẫn Admin](ADMIN_GUIDE.md), [luồng ngữ nghĩa](SEMANTIC_SEARCH.md), [Tracking.md](../Tracking.md), [BOOK_REVIEWS_GUIDE.md](../BOOK_REVIEWS_GUIDE.md). Chưa có email/SMTP, thanh toán online, quản lý đổi quyền hoặc nhiều instance/session phân tán.
 
-## Tìm kiếm: hai chế độ độc lập
+## Tìm kiếm kết hợp từ khóa và ngữ nghĩa
 
-Phần dưới ghi lại đợt triển khai search theo [plan](../PlanSemanticSearch_Tracking_AIChat.md). Các phần chatbot/tracking/review được mô tả trong tài liệu riêng ở trên.
+Một ô tìm kiếm, không công tắc và không truyền mode. q rỗng duyệt catalog SQL như trước,
+không gọi embedding. q có nội dung lấy hai nguồn ứng viên (tối đa 100 mỗi nguồn), gộp bằng
+RRF k=60, loại trùng và giữ tối đa 100 kết quả. Khi sort=relevance, tên sách khớp chính xác
+đứng trước. Tiếp theo là RRF, keyword rank, semantic rank và ID để thứ tự ổn định.
 
-- keyword: tìm tên/tác giả/thể loại/NXB/mô tả bằng SQL, cùng bộ lọc, sort và phân trang. Mặc định mode=keyword, size=15. Không gọi AI, kể cả không có kết quả.
-- semantic: dùng gemini-embedding-001, 768 chiều, cosine trong MariaDB. Trả tối đa 20 sách theo similarity, không page/totalItems/totalPages. Không kết hợp RRF hoặc tự chuyển keyword.
-- UI cho chọn “Tìm thông thường / Tìm theo nhu cầu”. Khi semantic lỗi, người dùng có thể bấm chuyển keyword, giữ câu tìm và bộ lọc.
+Keyword xét tên, tác giả, thể loại, NXB và mô tả; ưu tiên khớp tên chính xác/bắt đầu/chứa.
+Semantic catalog dùng query embedding 768 chiều, cosine và JOIN sách hiện tại để lọc
+ACTIVE/category/giá/kho trước LIMIT. Không dùng giá/kho từ metadata vector.
+Sau fusion backend đọc lại sách sống trước trả response; không giữ transaction DB khi gọi Google.
 
-### Chuẩn bị chỉ mục Gemini
+### API, phân trang và fallback
 
-1. Sao lưu dữ liệu theo quy trình của bạn. Chạy riêng [V2__gemini_search_vectors.sql](src/main/resources/db/migration/V2__gemini_search_vectors.sql) trên MariaDB 11.8.9 đã chọn. Đây là DDL bổ sung, không chạy lại database.sql reset. Project chưa tự chạy Flyway, file migration phải được chạy chủ động.
-2. Bảng mới book_search_vectors_gemini tách khỏi book_search_vectors của Ollama. Không copy vector cũ dù cùng 768 chiều. Bảng cũ giữ nguyên, không cần xóa để dùng Gemini.
-3. Cấu hình trực tiếp trong backend/application.properties local (file được gitignore):
+- GET /api/books?q=Java&sort=relevance&page=0&size=15; bộ lọc categoryId/minPrice/maxPrice/inStock.
+- items/page/size/totalItems/totalPages/search là một contract cho mọi request catalog.
+- search gồm status, message, effectiveSort, totalRelation, candidateLimit, truncated; không mode.
+- q rỗng: totalRelation=EXACT, tổng catalog chính xác; featured giữ cách xếp hạng 30 ngày.
+- q có nội dung: totalRelation=CANDIDATE_WINDOW, tổng chỉ trong cửa sổ tối đa 100 sách,
+  không phải tổng toàn catalog. Sort giá/tên/mới nhất chỉ sắp trong cửa sổ phù hợp này.
+  featured với q được chuẩn hóa về relevance. UI ghi “Hiển thị N sách phù hợp”.
+- Semantic tắt, chưa có vector hoặc nhánh embedding/vector lỗi: HTTP 200 DEGRADED và keyword;
+  keyword không khớp vẫn rỗng, không trả toàn catalog. Lỗi catalog/validation giữ 5xx/400.
+- URL cũ có mode được bỏ riêng tham số đó, giữ q và bộ lọc; không duy trì hai nhánh catalog.
+- Tracking tìm kiếm mới không yêu cầu searchMode từ trình duyệt; server ghi hybrid, analytics
+  giữ các dòng keyword/semantic lịch sử. Không tự tách giá trong câu thành hard filter.
 
-```properties
-app.search.semantic.enabled=true
-app.search.semantic.api-key=YOUR_GEMINI_API_KEY
-```
+### Chỉ mục, timeout và chi phí
 
-Không đặt key thật trong annotation Java, application.yml được commit, frontend hoặc log. Có thể dùng GEMINI_API_KEY/SEMANTIC_SEARCH_ENABLED qua môi trường thay thế; application.yml ánh xạ vào cùng thuộc tính. .env.example chỉ là mẫu, không tự nạp.
-4. Dùng ngưỡng chung 0.45 cho tìm kiếm semantic và chatbot. application.yml đặt trực tiếp min-similarity: 0.45; nếu cấu hình trong backend/application.properties hoặc backend/.env, dùng app.search.semantic.min-similarity=0.45. Bỏ biến SEMANTIC_MIN_SIMILARITY cũ vì application.yml không còn ánh xạ biến này. Nội dung embedding gồm đủ năm trường; số đo 30 câu của phương án chỉ tên/mô tả là lịch sử, không đại diện cho chất lượng của payload hiện tại.
-5. Restart để nạp cấu hình, sau đó Admin mở `/admin/ai` và bấm **Đồng bộ lại** nếu thiếu/cũ/dư vector. Không quét danh mục lúc khởi động hoặc chạy lịch đồng bộ. Thêm/sửa/ngừng bán sách qua Admin tự yêu cầu cập nhật vector sau commit.
+Giữ model gemini-embedding-001, 768 chiều, RETRIEVAL_QUERY/RETRIEVAL_DOCUMENT và L2.
+Document chứa tên/tác giả/thể loại/NXB/mô tả, tối đa 1.500 Unicode code point, bỏ HTML;
+metadata bookId/title/contentHash. Giá/kho không embedding. Thêm/sửa/ngừng bán/đổi tên thể loại
+yêu cầu đồng bộ sau commit; không tự quét catalog khi startup hoặc tạo lịch đồng bộ mới.
 
-Không có key hoặc semantic tắt vẫn khởi động được, không đòi bảng vector. Nếu đã có key nhưng chưa chạy V2 thì semantic báo UNAVAILABLE; kiểm tra bảng/quyền DB trước khi thử lại. Không ghi key thật vào tài liệu hoặc gửi nguyên lỗi provider cho client.
+Query HTTP dùng timeout riêng 3 giây; timeout indexing document mặc định 15 giây được giữ.
+Chỉ cache query embedding thành công: TTL 60 giây, tối đa 256 entry, không cache tiền/kho/kết quả
+catalog hoặc lỗi. Đổi filter/page trong TTL không phải embedding lại q. Điều này giảm lời gọi
+nhưng chưa chứng minh chi phí/P95 thực tế; tìm có nội dung gọi AI thường xuyên hơn opt-in cũ.
 
-### Đọc code theo thứ tự
+Nếu chưa cấu hình: chuẩn bị V2 trên database đã chọn sau backup; không chạy database.sql reset,
+không copy vector Ollama vào bảng Gemini. Trong cấu hình local đã gitignore đặt
+app.search.semantic.enabled=true và app.search.semantic.api-key=YOUR_GEMINI_API_KEY;
+không ghi key thật vào source/frontend/log. Giữ min-similarity=0.45 làm baseline, không coi là tối ưu.
+Restart backend để nạp code/cấu hình, Admin dùng /admin/ai đồng bộ thiếu/cũ/dư vector.
 
-| File | Vai trò |
-|---|---|
-| search/SearchDtos.java | Đầu vào, bộ lọc và hai loại response |
-| search/SearchController.java | Chọn nhánh theo mode |
-| search/SearchService.java | Keyword SQL, sort/page; ủy quyền semantic |
-| repository/BookSpecification.java | Bộ lọc ACTIVE/category/price/stock/keyword dùng chung |
-| search/SemanticSearchService.java | Query vector, đọc catalog mới, lọc trước limit |
-| search/SearchIndexService.java | Một Document/sách, hash, đồng bộ nền |
-| search/SearchConfiguration.java | Bean model/store, timeout, cờ bật |
-| search/GeminiEmbeddingModel.java | Adapter Spring AI gọi Gemini REST và chuẩn hóa L2 |
+Chat BookTools vẫn dùng semantic nội bộ, top 5 và lỗi semantic 503; không đổi tool schema
+hoặc buộc chat dùng contract catalog hybrid. Luồng chat cũ có thể đọc nhiều vector hơn catalog.
 
-Adapter riêng vì Spring AI Google GenAI 1.1.8 chưa truyền taskType xuống SDK đúng như yêu cầu thiết kế. Không thêm SDK/dependency provider mới: dùng RestClient đã có, giữ EmbeddingModel và MariaDBVectorStore của Spring AI. Dependency spring-ai-model thay spring-ai-ollama; Boot/Spring AI version không đổi.
+### Kiểm tra và giới hạn bằng chứng
 
-Nội dung Document gồm tên, tác giả, thể loại, nhà xuất bản và mô tả thật, tối đa 1.500 Unicode code point, bỏ HTML. Metadata bookId/title/contentHash; UUID xác định theo bookId. Không embedding giá/kho. batch tài liệu dùng RETRIEVAL_DOCUMENT, query dùng RETRIEVAL_QUERY, outputDimensionality=768; chuẩn hóa L2 cả hai.
+Unit/API test dùng fake model/HTTP và H2. Kiểm tra ranking, duplicate, pin tên, pagination,
+fallback, bộ lọc sống, cache và timeout; chạy cả tracking/chat/index/featured regressions.
+MariaDB vector/EXPLAIN cần database test riêng và chỉ chạy opt-in, không thử DDL trên DB kinh doanh.
+Các fixture trong src/test/resources/search/hybrid-queries.json là 30 tình huống có ranking giả lập
+để kiểm thử hợp nhất, không phải kết quả Gemini hoặc bằng chứng cải thiện chất lượng thực tế.
+Phải đo Recall@10/NDCG@10, exact top-1, P50/P95 và số lần embedding trên catalog/nhãn thực
+trước khi kết luận tốt hơn hoặc chốt threshold/candidate window.
 
-Trong catalog đồ án, query vector lấy topK bằng tổng số document trong chỉ mục. Sau lời gọi API mới mở transaction đọc sách ACTIVE + bộ lọc/giá/kho, giữ thứ tự similarity rồi lấy 20. Tránh lấy 20 vector trước lọc làm mất sách phù hợp. Đây là lựa chọn cho catalog nhỏ, không phải tối ưu quy mô lớn.
-
-### Response và lỗi
-
-Keyword giữ items/page/size/totalItems/totalPages/search; semantic chỉ items/limit/search. items luôn BookResponse từ database. Query keyword rỗng duyệt catalog; semantic q rỗng hoặc quá 500 ký tự trả 400. mode/filter/sort/page không hợp lệ trả 400; semantic bỏ qua sort/page/size có giá trị bind được.
-
-Semantic tắt/thiếu key trả 503 SEMANTIC_DISABLED; API/vector lỗi trả SEMANTIC_UNAVAILABLE. Bảng vector rỗng trả items rỗng, không chờ INDEXING. Lỗi cập nhật một sách không khóa tìm kiếm trên các vector đang có. Trả ProblemDetail tiếng Việt, không tự fallback.
-
-Website không tự tách giá trong câu văn thành filter. Muốn giá chính xác dùng minPrice/maxPrice. Giới hạn 20 chỉ là số sách hiển thị, không phải giới hạn catalog/index.
-
-### Kiểm tra
-
-Chạy từ backend bằng Java 21: mvn test hoặc start.ps1 -Test. Test mặc định dùng H2 memory, model/HTTP giả lập, không gọi key thật. Có test contract hai mode, validation, keyword không gọi AI, lọc trước limit, catalog đổi trong lúc API chạy, lỗi 503, payload task type/normalization và cấu hình thiếu key.
-
-MariaDbVectorIntegrationTest chỉ bật khi VECTOR_TEST_DB_URL trỏ database ecobook_vector_test riêng trên localhost. Cần VECTOR_TEST_DB_USER/PASSWORD. Test tạo bảng V2, dùng model giả 768 chiều, chỉ xóa UUID do chính test thêm; không dùng database ứng dụng. Test này xác nhận adapter MariaDB/vector, không đo chất lượng Gemini.
-
-Sau setup, kiểm tra thật từ UI với câu tên sách và câu nhu cầu, filter/sort/page keyword, giá/kho semantic, trạng thái thiếu key/index/provider lỗi. Đo Hit@5 và câu ngoài catalog trên bộ câu cố định trước khi chốt threshold; không xem test mock hoặc READY là bằng chứng chất lượng AI.
+Chi tiết file và luồng index: xem [SEMANTIC_SEARCH.md](SEMANTIC_SEARCH.md).
 
 ### Nếu startup báo NoClassDefFoundError: BookRepository
 
@@ -135,3 +135,44 @@ Tính điểm: `10 × khớp thể loại yêu thích + 2 × tổng trọng số
 - POST `/api/cart/merge`: JWT CUSTOMER, `{mergeKey,items}` → `{cart,mergeKey,mergedBookCount,skippedItems}`; cùng key/payload không cộng lại.
 - API `/api/cart` và sửa/xóa item yêu cầu đăng nhập. Mã giảm giá/đặt hàng vẫn chỉ CUSTOMER.
 - Không dùng session cũ làm nguồn giỏ; xem [hướng dẫn](../docs/PERSISTENT_CARTS.md).
+
+## Quản lý thể loại và nâng cấp V9
+
+API ADMIN: `GET /api/admin/categories?q=&page=0&size=20`, `POST /api/admin/categories`,
+`PUT /api/admin/categories/{id}`, `DELETE /api/admin/categories/{id}`. Body tạo/sửa:
+`{"name":"Điện ảnh","slug":"dien-anh"}`. Tên và slug được trim, dài tối đa 150;
+slug chỉ nhận chữ thường ASCII, số và gạch nối giữa các cụm. Phân trang nhận size 1–100.
+Danh sách trả `bookCount` gồm cả sách ngừng bán. Xóa thể loại có sách trả 409;
+khóa ngoại vẫn là chốt bảo vệ khi thêm/sửa sách đồng thời.
+
+Với database đang dùng, thực hiện chủ động theo thứ tự:
+
+1. Chọn đúng schema, chạy **chỉ đọc** `SOURCE backend/scripts/category-promotion-check.sql;`
+   từ thư mục gốc. Kiểm tra collation thực tế, unique index tên/slug và FK `ON DELETE RESTRICT`.
+   Nhóm trùng dùng `TRIM(name)` theo collation cột, gồm khác hoa/thường và dấu nếu MariaDB coi là trùng.
+   Nếu có tên trùng, rỗng hoặc khoảng trắng/ký tự điều khiển biên (gồm tab, CR, LF), dừng để chủ dữ liệu xử lý các ID được báo;
+   không tự gộp/xóa/đổi tên. Các voucher legacy được báo để xem xét, không được tự sửa/reset.
+2. Sao lưu database và ghi lại schema/index hiện tại trước thay đổi.
+3. Sau khi preflight sạch, dùng MariaDB CLI chạy
+   `SOURCE backend/src/main/resources/db/migration/V9__category_name_unique.sql;`.
+   Không dùng `--force`: V9 dừng khi phát hiện tên chưa hợp lệ, thêm unique tên nếu chưa có
+   index unique đầy đủ chỉ trên `name`; index tương đương đã tồn tại được giữ nguyên.
+   Nếu V9 dừng, routine `migrate_category_name_v9` có thể còn lại; kiểm tra nguyên nhân
+   và routine trước lần chạy tiếp theo, không chạy lại mù quáng.
+4. Chạy lại preflight, xác nhận unique tên/slug và FK rồi mới khởi động backend.
+   Backend không tự chạy migration. H2 không chứng minh quy tắc collation/khóa MariaDB.
+
+Hai script cài mới `backend/database.sql` và `book-store.sql` đã có unique tên; chúng có
+thao tác reset nên **không chạy trên database đang dùng**. `bootstrap.sql` hiện tham chiếu
+V7 nhưng file lịch sử đó đang thiếu; cần chủ dự án thống nhất bộ migration trước nghiệm thu
+cài DB mới. V9 không sửa/khôi phục V7 hoặc thay lịch sử migration.
+
+`CategoryMariaDbIntegrityTest` là kiểm tra opt-in bằng `TEST_DB_URL`, `TEST_DB_DRIVER`,
+`TEST_DB_USER`, `TEST_DB_PASSWORD`; URL chỉ được trỏ tới MariaDB `ecobook_test`.
+Test cần schema test trống (không có `categories`, `books` hoặc routine V9), tạo rồi dọn
+đúng bảng/routine do nó tạo. Nếu đã có các bảng đó, test bỏ qua, không reset dữ liệu;
+SKIPPED không chứng minh migration/collation/FK đã đạt. Không trỏ biến test vào DB kinh doanh.
+
+Đổi tên giữ nguyên ID và liên kết sách, phát `BookChanged` sau commit cho sách liên quan;
+chỉ sửa slug không đồng bộ lại index. Nếu embedding lỗi, tên vẫn được lưu. Admin xem trạng thái
+và dùng chức năng đồng bộ lại tại `/admin/ai`; không chạy seed hay reset database để xử lý lỗi index.

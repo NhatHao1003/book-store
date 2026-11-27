@@ -1,4 +1,5 @@
 import { axiosClient } from '../../api/axiosClient';
+import type { CategoryRow, CategoryWriteRequest, PromotionRow, PromotionCreateRequest, PromotionUpdateRequest } from './adminTypes';
 import type { AccountRow, AiOverview, BookDetail, BookWriteRequest, CatalogOptions, ListParams, OrderDetail, OrderRow, OrderStatus, Page, SyncState } from './adminTypes';
 
 export async function getAdminBooks(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<BookDetail>>('/admin/books', { params, signal })).data; }
@@ -15,3 +16,11 @@ export async function transitionOrder(id: number, body: { expectedStatus: OrderS
 export async function getAiOverview() { return (await axiosClient.get<AiOverview>('/admin/ai')).data; }
 export async function getVectorSyncState() { return (await axiosClient.get<SyncState>('/admin/ai/vector-sync')).data; }
 export async function startVectorSync() { return (await axiosClient.post<SyncState>('/admin/ai/vector-sync')).data; }
+export async function getAdminCategories(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<CategoryRow>>('/admin/categories', { params, signal })).data; }
+export async function saveAdminCategory(id: number | null, body: CategoryWriteRequest) { return (id === null ? await axiosClient.post<CategoryRow>('/admin/categories', body) : await axiosClient.put<CategoryRow>(`/admin/categories/${id}`, body)).data; }
+export async function deleteAdminCategory(id: number) { await axiosClient.delete(`/admin/categories/${id}`); }
+export async function getAdminPromotions(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<PromotionRow>>('/admin/promotions', { params, signal })).data; }
+export async function getAdminPromotion(id: number) { return (await axiosClient.get<PromotionRow>(`/admin/promotions/${id}`)).data; }
+export async function createAdminPromotion(body: PromotionCreateRequest) { return (await axiosClient.post<PromotionRow>('/admin/promotions', body)).data; }
+export async function updateAdminPromotion(id: number, body: PromotionUpdateRequest) { return (await axiosClient.put<PromotionRow>(`/admin/promotions/${id}`, body)).data; }
+export async function setPromotionStatus(id: number, active: boolean) { return (await axiosClient.put<PromotionRow>(`/admin/promotions/${id}/status`, { active })).data; }

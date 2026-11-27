@@ -8,6 +8,7 @@ import CartPage from './pages/public/CartPage';
 import CheckoutPage from './pages/account/CheckoutPage';
 import CheckoutSuccessPage from './pages/account/CheckoutSuccessPage';
 import AccountPage from './pages/account/AccountPage';
+import FavoritesPage from './pages/public/FavoritesPage';
 import AuthPage from './pages/public/AuthPage';
 import AuthBootstrap from './components/common/AuthBootstrap';
 import CartStatus from './components/common/CartStatus';
@@ -19,6 +20,8 @@ import AdminReviewsPage from './features/reviews/AdminReviewsPage';
 
 import AdminLayout from './features/admin/AdminLayout';
 import BooksPage from './features/admin/BooksPage';
+import CategoriesPage from './features/admin/CategoriesPage';
+import PromotionsPage from './features/admin/PromotionsPage';
 import AccountsPage from './features/admin/AccountsPage';
 import OrdersPage from './features/admin/OrdersPage';
 import AiPage from './features/admin/AiPage';
@@ -42,6 +45,8 @@ export default function App() {
           <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
             <Route index element={<Navigate to="books" replace />} />
             <Route path="books" element={<BooksPage />} />
+            <Route path="categories" element={<CategoriesPage />} />
+            <Route path="promotions" element={<PromotionsPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="orders" element={<OrdersPage />} />
             <Route path="ai" element={<AiPage />} />
@@ -86,6 +91,7 @@ export default function App() {
             path="/account"
             element={<AccountPage />}
           />
+          <Route path="/favorites" element={<FavoritesPage />} />
           <Route
             path="*"
             element={

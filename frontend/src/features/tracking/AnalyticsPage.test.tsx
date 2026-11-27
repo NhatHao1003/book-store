@@ -69,3 +69,14 @@ it('shows server-calculated weights, counts and score', async () => {
   await screen.findByRole('heading', { name: 'Điểm hành vi có trọng số: 30' });
   expect(screen.getByText('ORDER_CREATED').closest('tr')?.textContent).toBe('ORDER_CREATED10330');
 });
+it('labels hybrid searches alongside historical keyword and semantic searches', async () => {
+  state.api.mockResolvedValue({ ...empty, topQueries: [
+    { query: 'Java', searchMode: 'hybrid', total: 3 },
+    { query: 'Sách', searchMode: 'keyword', total: 2 },
+    { query: 'Thói quen', searchMode: 'semantic', total: 1 },
+  ] });
+  page();
+  expect(await screen.findByText('Kết hợp')).toBeTruthy();
+  expect(screen.getByText('Từ khóa')).toBeTruthy();
+  expect(screen.getByText('Ngữ nghĩa')).toBeTruthy();
+});

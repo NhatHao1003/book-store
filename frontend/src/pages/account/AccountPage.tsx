@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useBlocker, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Modal, message } from 'antd';
+import { Input, Modal, message } from 'antd';
 import {
   User,
   ShoppingBag,
@@ -15,10 +15,10 @@ import {
   Lock,
   MapPin,
   Phone,
-  Mail,
+  LogOut,
 } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '../../store/hooks';
-import { userLoaded, authenticated, type Account } from '../../store/authSlice';
+import { userLoaded, authenticated, signedOut, type Account } from '../../store/authSlice';
 import { axiosClient, apiError } from '../../api/axiosClient';
 import type { OrderReceipt } from '../../api/contracts';
 import { formatCurrency as money } from '../../utils/formatCurrency';
@@ -97,12 +97,24 @@ const formatDate = (val: string) => {
 };
 
 export default function AccountPage() {
+  const user = useAppSelector(s => s.auth.user);
+  const token = useAppSelector(s => s.auth.token);
+  const bootstrapError = useAppSelector(s => s.auth.bootstrapError);
+  const location = useLocation();
+  if (!token) return <Navigate to={'/login?redirect=' + encodeURIComponent(location.pathname + location.search)} replace />;
+  if (!user && bootstrapError) return <main className="container inner-page"><section className="panel empty-state"><h1>Chưa thể tải tài khoản</h1><p role="alert">Vui lòng kiểm tra kết nối và thử lại.</p><button className="button" onClick={() => window.location.reload()}>Thử lại</button></section></main>;
+  if (!user) return <main className="container inner-page" role="status">Đang tải tài khoản…</main>;
+  return <AccountContent key={user.id} />;
+}
+
+function AccountContent() {
   const user = useAppSelector((s) => s.auth.user);
   const token = useAppSelector((s) => s.auth.token);
   const dispatch = useAppDispatch();
   const client = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'orders'>('profile');
+  const [params, setParams] = useSearchParams();
+  const activeTab = params.get('tab') === 'orders' ? 'orders' : params.get('tab') === 'password' ? 'password' : 'profile';
   const [orderFilter, setOrderFilter] = useState<string>('ALL');
   const [selectedOrder, setSelectedOrder] = useState<OrderReceipt | null>(null);
   const [cancelModalOrder, setCancelModalOrder] = useState<OrderReceipt | null>(
@@ -117,6 +129,9 @@ export default function AccountPage() {
     address: user?.address ?? '',
   });
   const [profileSaving, setProfileSaving] = useState(false);
+  const [savedProfile, setSavedProfile] = useState(profileForm);
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const [passwordError, setPasswordError] = useState('');
 
   // Password Form state
   const [pwdForm, setPwdForm] = useState({
@@ -125,6 +140,54 @@ export default function AccountPage() {
     confirmPassword: '',
   });
   const [pwdSaving, setPwdSaving] = useState(false);
+
+  const profileDirty = Object.keys(profileForm).some(key => profileForm[key as keyof typeof profileForm] !== savedProfile[key as keyof typeof savedProfile]);
+  const dirty = profileDirty || Object.values(pwdForm).some(Boolean);
+  const saving = profileSaving || pwdSaving;
+  const blocker = useBlocker(dirty || saving);
+  const discardEdits = () => {
+    if (saving || (dirty && !window.confirm('Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?'))) return false;
+    setProfileForm(savedProfile);
+    setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setProfileErrors({});
+    setPasswordError('');
+    return true;
+  };
+  const changeTab = (tab: string) => {
+    if (tab === activeTab || saving) return;
+    setParams({ tab });
+  };
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (saving || !window.confirm('Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?')) {
+      blocker.reset();
+    } else {
+      setProfileForm(savedProfile);
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setProfileErrors({});
+      setPasswordError('');
+      blocker.proceed();
+    }
+  }, [blocker, savedProfile, saving]);
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, saving]);
+
+  const logout = async () => {
+    if (!discardEdits()) return;
+    try {
+      await client.cancelQueries({ queryKey: ['cart'] });
+      await axiosClient.post('/auth/logout');
+      dispatch(signedOut());
+      for (const key of ['my-orders', 'order', 'cart', 'recommendations']) {
+        await client.cancelQueries({ queryKey: [key] });
+        client.removeQueries({ queryKey: [key] });
+      }
+    } catch (err) { message.error(apiError(err)); }
+  };
 
   // Fetch orders
   const {
@@ -176,14 +239,11 @@ export default function AccountPage() {
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profileForm.fullName.trim()) {
-      message.warning('Vui lòng nhập họ và tên.');
-      return;
-    }
-    if (!profileForm.phone.trim().match(/^0\d{9}$/)) {
-      message.warning('Số điện thoại phải gồm 10 chữ số bắt đầu bằng 0.');
-      return;
-    }
+    const errors: Record<string, string> = {};
+    if (!profileForm.fullName.trim()) errors.fullName = 'Vui lòng nhập họ và tên.';
+    if (!/^0\d{9}$/.test(profileForm.phone.trim())) errors.phone = 'Số điện thoại phải gồm 10 chữ số bắt đầu bằng 0.';
+    setProfileErrors(errors);
+    if (Object.keys(errors).length || !profileDirty || profileSaving) return;
     setProfileSaving(true);
     try {
       const res = await axiosClient.put<Account>('/auth/profile', {
@@ -192,9 +252,12 @@ export default function AccountPage() {
         address: profileForm.address.trim() || null,
       });
       dispatch(userLoaded(res.data));
+      const saved = { fullName: res.data.fullName, phone: res.data.phone, address: res.data.address ?? '' };
+      setSavedProfile(saved);
+      setProfileForm(saved);
       message.success('Cập nhật thông tin cá nhân thành công!');
     } catch (err) {
-      message.error(apiError(err));
+      setProfileErrors({ form: apiError(err) });
     } finally {
       setProfileSaving(false);
     }
@@ -202,18 +265,12 @@ export default function AccountPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pwdForm.currentPassword) {
-      message.warning('Vui lòng nhập mật khẩu hiện tại.');
-      return;
-    }
-    if (pwdForm.newPassword.length < 6) {
-      message.warning('Mật khẩu mới phải từ 6 ký tự trở lên.');
-      return;
-    }
-    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
-      message.warning('Xác nhận mật khẩu mới không khớp.');
-      return;
-    }
+    const error = !pwdForm.currentPassword ? 'Vui lòng nhập mật khẩu hiện tại.'
+      : pwdForm.newPassword.length < 6 ? 'Mật khẩu mới phải từ 6 ký tự trở lên.'
+      : new TextEncoder().encode(pwdForm.newPassword).length > 72 ? 'Mật khẩu mới không được vượt quá 72 byte.'
+      : pwdForm.newPassword !== pwdForm.confirmPassword ? 'Xác nhận mật khẩu mới không khớp.' : '';
+    setPasswordError(error);
+    if (error || pwdSaving) return;
     setPwdSaving(true);
     try {
       const res = await axiosClient.put<{ token: string; user: Account }>(
@@ -221,7 +278,6 @@ export default function AccountPage() {
         pwdForm,
       );
       dispatch(authenticated(res.data));
-      localStorage.setItem('ecobook-token', res.data.token);
       setPwdForm({
         currentPassword: '',
         newPassword: '',
@@ -229,7 +285,7 @@ export default function AccountPage() {
       });
       message.success('Đổi mật khẩu thành công!');
     } catch (err) {
-      message.error(apiError(err));
+      setPasswordError(apiError(err));
     } finally {
       setPwdSaving(false);
     }
@@ -242,60 +298,39 @@ export default function AccountPage() {
 
   return (
     <main className="container inner-page">
-      <div className="tw-mb-6 tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-4">
-        <div>
-          <span className="eyebrow">KHÁCH HÀNG THÂN THIẾT</span>
-          <h1 className="tw-text-2xl tw-font-bold tw-text-gray-900">
-            Quản lý tài khoản
-          </h1>
-          <p className="tw-text-sm tw-text-gray-600">
-            Xin chào <strong>{user?.fullName}</strong> ({user?.email})
-          </p>
-        </div>
-
-        {/* Tab switch buttons */}
-        <div className="tw-flex tw-rounded-lg tw-bg-gray-100 tw-p-1">
-          <button
-            type="button"
-            className={`tw-flex tw-items-center tw-gap-2 tw-rounded-md tw-px-4 tw-py-2 tw-text-sm tw-font-medium tw-transition-colors ${
-              activeTab === 'profile'
-                ? 'tw-bg-white tw-text-gray-900 tw-shadow-sm'
-                : 'tw-text-gray-600 hover:tw-text-gray-900'
-            }`}
-            onClick={() => setActiveTab('profile')}
-          >
-            <User size={16} /> Thông tin cá nhân
-          </button>
-          <button
-            type="button"
-            className={`tw-flex tw-items-center tw-gap-2 tw-rounded-md tw-px-4 tw-py-2 tw-text-sm tw-font-medium tw-transition-colors ${
-              activeTab === 'orders'
-                ? 'tw-bg-white tw-text-gray-900 tw-shadow-sm'
-                : 'tw-text-gray-600 hover:tw-text-gray-900'
-            }`}
-            onClick={() => setActiveTab('orders')}
-          >
-            <ShoppingBag size={16} /> Lịch sử đơn hàng ({orders.length})
-          </button>
-        </div>
-      </div>
-
-      {activeTab === 'profile' ? (
-        <div className="tw-grid tw-grid-cols-1 tw-gap-6 md:tw-grid-cols-2">
+      <nav className="account-breadcrumb" aria-label="Đường dẫn"><Link to="/">Trang chủ</Link><ChevronRight size={14} /><span>Tài khoản</span></nav>
+      <div className="account-layout">
+        <aside className="account-sidebar panel">
+          <div className="account-identity">
+            <span className="account-avatar" aria-hidden="true">{user?.fullName.trim().split(/\s+/).slice(-2).map(word => word[0]).join('').toUpperCase()}</span>
+            <div><strong>{user?.fullName}</strong><small>{user?.email}</small></div>
+          </div>
+          <nav aria-label="Quản lý tài khoản" className="account-sections">
+            {[{ id: 'profile', label: 'Thông tin cá nhân', icon: User }, { id: 'orders', label: 'Đơn hàng của tôi', icon: ShoppingBag }, { id: 'password', label: 'Đổi mật khẩu', icon: Lock }].map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" aria-current={activeTab === id ? 'page' : undefined} onClick={() => changeTab(id)} disabled={saving}><Icon size={18} />{label}<ChevronRight size={15} /></button>
+            ))}
+          </nav>
+          <button id="account-logout" className="account-logout" type="button" onClick={() => void logout()} disabled={saving}><LogOut size={18} />Đăng xuất</button>
+        </aside>
+        <div className="account-content">
+          <div className="account-heading"><span className="eyebrow">TÀI KHOẢN ECOBOOK</span><h1>{activeTab === 'profile' ? 'Thông tin cá nhân' : activeTab === 'password' ? 'Đổi mật khẩu' : 'Đơn hàng của tôi'}</h1><p>{activeTab === 'profile' ? 'Cập nhật thông tin liên hệ và địa chỉ giao hàng của bạn.' : activeTab === 'password' ? 'Bảo vệ tài khoản bằng mật khẩu riêng, khó đoán.' : 'Theo dõi tình trạng giao hàng và thanh toán của bạn.'}</p></div>
+      {activeTab !== 'orders' ? (
+        <div className="account-form-layout">
           {/* Thông tin cá nhân */}
-          <section className="panel">
+          {activeTab === 'profile' && <section className="panel account-form-panel">
             <div className="tw-mb-4 tw-flex tw-items-center tw-gap-2 tw-border-b tw-pb-3">
               <User size={20} className="tw-text-emerald-700" />
               <h2 className="tw-text-lg tw-font-semibold tw-text-gray-900">
                 Thông tin cá nhân
               </h2>
             </div>
-            <form onSubmit={handleUpdateProfile} className="tw-space-y-4">
+            <form onSubmit={handleUpdateProfile} className="tw-space-y-4" noValidate>
+              <fieldset disabled={profileSaving}>
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                <label htmlFor="profile-fullName" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
                   Họ và tên <span className="tw-text-red-500">*</span>
                 </label>
-                <input
+                <input id="profile-fullName" autoComplete="name" aria-invalid={!!profileErrors.fullName} aria-describedby="profile-fullName-error"
                   type="text"
                   required
                   maxLength={150}
@@ -306,29 +341,30 @@ export default function AccountPage() {
                   }
                   placeholder="Nhập họ và tên"
                 />
+                {profileErrors.fullName && <p id="profile-fullName-error" className="account-field-error" role="alert">{profileErrors.fullName}</p>}
               </div>
 
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                <label htmlFor="profile-email" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
                   Email
                 </label>
                 <input
-                  type="email"
-                  disabled
+                  id="profile-email" type="email"
+                  readOnly
                   className="tw-w-full tw-rounded-md tw-border tw-border-gray-200 tw-bg-gray-50 tw-p-2 tw-text-sm tw-text-gray-500"
                   value={user?.email ?? ''}
                   title="Email đăng nhập không thể thay đổi"
                 />
                 <small className="tw-text-xs tw-text-gray-400">
-                  Email dùng để đăng nhập và nhận thông báo đơn hàng.
+                  Email đăng nhập không thể thay đổi.
                 </small>
               </div>
 
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                <label htmlFor="profile-phone" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
                   Số điện thoại <span className="tw-text-red-500">*</span>
                 </label>
-                <input
+                <input id="profile-phone" autoComplete="tel" aria-invalid={!!profileErrors.phone} aria-describedby="profile-phone-error"
                   type="tel"
                   required
                   pattern="0[0-9]{9}"
@@ -340,16 +376,17 @@ export default function AccountPage() {
                   }
                   placeholder="Ví dụ: 0912345678"
                 />
+                {profileErrors.phone && <p id="profile-phone-error" className="account-field-error" role="alert">{profileErrors.phone}</p>}
                 <small className="tw-text-xs tw-text-gray-400">
                   10 chữ số bắt đầu bằng 0.
                 </small>
               </div>
 
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                <label htmlFor="profile-address" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
                   Địa chỉ giao hàng mặc định
                 </label>
-                <textarea
+                <textarea id="profile-address" autoComplete="street-address"
                   rows={3}
                   maxLength={1000}
                   className="tw-w-full tw-rounded-md tw-border tw-border-gray-300 tw-p-2 tw-text-sm focus:tw-border-emerald-600 focus:tw-outline-none"
@@ -361,31 +398,38 @@ export default function AccountPage() {
                 />
               </div>
 
+              </fieldset>
+              {profileErrors.form && <p className="account-field-error" role="alert">{profileErrors.form}</p>}
+              <div className="account-form-actions">
+              <button type="button" className="button outline" disabled={!profileDirty || profileSaving} onClick={() => { setProfileForm(savedProfile); setProfileErrors({}); }}>Hoàn tác</button>
               <button
                 type="submit"
-                disabled={profileSaving}
-                className="button tw-w-full"
+                disabled={!profileDirty || profileSaving}
+                className="button"
               >
                 {profileSaving ? 'Đang lưu…' : 'Lưu thông tin cá nhân'}
               </button>
+              </div>
             </form>
           </section>
 
+          }
           {/* Đổi mật khẩu */}
-          <section className="panel">
+          {activeTab === 'password' && <section className="panel account-form-panel">
             <div className="tw-mb-4 tw-flex tw-items-center tw-gap-2 tw-border-b tw-pb-3">
               <Lock size={20} className="tw-text-emerald-700" />
               <h2 className="tw-text-lg tw-font-semibold tw-text-gray-900">
                 Đổi mật khẩu
               </h2>
             </div>
-            <form onSubmit={handleChangePassword} className="tw-space-y-4">
+            <form onSubmit={handleChangePassword} className="tw-space-y-4" noValidate>
+              <fieldset disabled={pwdSaving}>
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
-                  Mật khẩu hiện tại <span className="tw-text-red-500">*</span>
+                <label htmlFor="currentPassword" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                  Mật khẩu hiện tại <span aria-hidden="true" className="tw-text-red-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <Input.Password id="currentPassword" autoComplete="current-password" aria-describedby="password-help password-error"
+
                   required
                   className="tw-w-full tw-rounded-md tw-border tw-border-gray-300 tw-p-2 tw-text-sm focus:tw-border-emerald-600 focus:tw-outline-none"
                   value={pwdForm.currentPassword}
@@ -397,11 +441,11 @@ export default function AccountPage() {
               </div>
 
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
-                  Mật khẩu mới <span className="tw-text-red-500">*</span>
+                <label htmlFor="newPassword" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                  Mật khẩu mới <span aria-hidden="true" className="tw-text-red-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <Input.Password id="newPassword" autoComplete="new-password" aria-describedby="password-help password-error"
+
                   required
                   minLength={6}
                   maxLength={72}
@@ -415,11 +459,11 @@ export default function AccountPage() {
               </div>
 
               <div>
-                <label className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
-                  Xác nhận mật khẩu mới <span className="tw-text-red-500">*</span>
+                <label htmlFor="confirmPassword" className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-gray-700">
+                  Xác nhận mật khẩu mới <span aria-hidden="true" className="tw-text-red-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <Input.Password id="confirmPassword" autoComplete="new-password" aria-describedby="password-help password-error"
+
                   required
                   className="tw-w-full tw-rounded-md tw-border tw-border-gray-300 tw-p-2 tw-text-sm focus:tw-border-emerald-600 focus:tw-outline-none"
                   value={pwdForm.confirmPassword}
@@ -430,6 +474,9 @@ export default function AccountPage() {
                 />
               </div>
 
+              </fieldset>
+              <p id="password-help" className="account-help">Mật khẩu mới từ 6 ký tự, tối đa 72 byte.</p>
+              {passwordError && <p id="password-error" className="account-field-error" role="alert">{passwordError}</p>}
               <button
                 type="submit"
                 disabled={pwdSaving}
@@ -439,6 +486,7 @@ export default function AccountPage() {
               </button>
             </form>
           </section>
+          }
         </div>
       ) : (
         /* Lịch sử & tình trạng đơn hàng */
@@ -511,7 +559,7 @@ export default function AccountPage() {
                 >
                   {/* Order header */}
                   <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-border-b tw-border-gray-100 tw-pb-3">
-                    <div className="tw-flex tw-items-center tw-gap-3">
+                    <div className="account-order-meta tw-flex tw-items-center tw-gap-3">
                       <span className="tw-font-mono tw-text-sm tw-font-bold tw-text-gray-900">
                         {order.code}
                       </span>
@@ -519,7 +567,7 @@ export default function AccountPage() {
                         {formatDate(order.createdAt)}
                       </span>
                     </div>
-                    <div className="tw-flex tw-items-center tw-gap-2">
+                    <div className="account-order-meta tw-flex tw-items-center tw-gap-2">
                       <StatusPill status={order.status} />
                       <span className="tw-text-xs tw-text-gray-500">
                         {order.paymentMethod} ·{' '}
@@ -561,7 +609,7 @@ export default function AccountPage() {
                       </span>
                     </div>
 
-                    <div className="tw-flex tw-items-center tw-gap-2">
+                    <div className="account-order-actions tw-flex tw-items-center tw-gap-2">
                       {order.paymentMethod === 'SEPAY' && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED' && (
                         <Link className="button outline tw-text-xs" to={`/checkout/success?order=${order.id}`}>
                           Thanh toán chuyển khoản
@@ -581,7 +629,7 @@ export default function AccountPage() {
                       )}
                       <button
                         type="button"
-                        className="button outline tw-text-xs"
+                        className="button tw-text-xs"
                         onClick={() => setSelectedOrder(order)}
                       >
                         Chi tiết đơn <ChevronRight size={14} />
@@ -594,6 +642,9 @@ export default function AccountPage() {
           )}
         </section>
       )}
+
+        </div>
+      </div>
 
       {/* Modal chi tiết đơn hàng */}
       {selectedOrder && (
@@ -734,7 +785,7 @@ export default function AccountPage() {
               <h4 className="tw-mb-2 tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500">
                 Danh sách sách
               </h4>
-              <div className="tw-overflow-hidden tw-rounded-lg tw-border tw-border-gray-200">
+              <div className="tw-overflow-x-auto tw-rounded-lg tw-border tw-border-gray-200">
                 <table className="tw-w-full tw-text-left tw-text-sm">
                   <thead className="tw-bg-gray-50 tw-text-xs tw-text-gray-500">
                     <tr>

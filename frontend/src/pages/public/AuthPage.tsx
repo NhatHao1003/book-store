@@ -37,6 +37,7 @@ export default function AuthPage({
   const client = useQueryClient();
   const requestedRedirect = params.get('redirect') ?? '';
   const redirect =
+    /^\/account(\?tab=(profile|orders|password))?$/.test(requestedRedirect) ||
     requestedRedirect === '/checkout' ||
     /^\/checkout\/success\?order=[1-9]\d{0,18}$/.test(requestedRedirect) ||
     /^\/books\/[1-9]\d*(#book-reviews)?$/.test(requestedRedirect)

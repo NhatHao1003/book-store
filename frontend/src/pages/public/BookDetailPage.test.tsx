@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from './BookDetailPage';
 import BookCard from '../../components/book/BookCard';
 import { asBook, type BookResponse } from '../../api/contracts';
+vi.mock('../../store/hooks', () => ({ useAppSelector: () => undefined }));
 vi.mock('../../features/reviews/BookReviews', () => ({ default: () => <section>Reviews</section> }));
 
 const state = vi.hoisted(() => ({

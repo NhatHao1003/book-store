@@ -18,6 +18,8 @@ import './admin.css';
 
 const links = [
   { to: '/admin/books', label: 'Sách', icon: BookOpen },
+  { to: '/admin/categories', label: 'Thể loại', icon: BookOpen },
+  { to: '/admin/promotions', label: 'Khuyến mãi', icon: Package },
   { to: '/admin/accounts', label: 'Tài khoản', icon: Users },
   { to: '/admin/orders', label: 'Đơn hàng', icon: Package },
   { to: '/admin/ai', label: 'Tích hợp AI', icon: Plug },

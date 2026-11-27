@@ -12,7 +12,7 @@ import {
   Truck,
   Feather,
 } from 'lucide-react';
-import { Button } from 'antd';
+import { useEffect, useState } from 'react';
 import CatalogFilters from '../../features/search/CatalogFilters';
 import { useSearchParams } from 'react-router-dom';
 import { useCategories, useBooks } from '../../hooks/useCatalog';
@@ -33,11 +33,29 @@ const categoryIcons = [
 
 export default function HomePage() {
   const [params, setParams] = useSearchParams();
-  const category = params.get('category') ?? 'Tất cả sách';
+  const requestedCategory = params.get('category') ?? 'Tất cả sách';
   const query = params.get('q') ?? '';
-  const mode = params.get('mode') === 'semantic' ? 'semantic' : 'keyword';
-  const sort = params.get('sort') ?? (query.trim() ? 'newest' : 'featured');
+  const requestedSort = params.get('sort');
+  const sort = query.trim() && (!requestedSort || requestedSort === 'featured')
+    ? 'relevance' : requestedSort ?? 'featured';
+  useEffect(() => {
+    if (!params.has('mode') && !(query.trim() && requestedSort === 'featured')) return;
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete('mode');
+      if (query.trim() && requestedSort === 'featured') next.set('sort', 'relevance');
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  }, [params, query, requestedSort, setParams]);
   const categoryQuery = useCategories();
+  const invalidCategory = categoryQuery.isSuccess && !categoryQuery.isFetching && requestedCategory !== 'Tất cả sách' && !categoryQuery.data?.some(c => c.name === requestedCategory);
+  const category = invalidCategory ? 'Tất cả sách' : requestedCategory;
+  const [categoryNotice, setCategoryNotice] = useState(false);
+  useEffect(() => {
+    if (!invalidCategory) return;
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete('category'); return next; }, { replace: true, preventScrollReset: true });
+    setCategoryNotice(true);
+  }, [invalidCategory, setParams]);
   const categories = [
     'Tất cả sách',
     ...(categoryQuery.data ?? []).map((c) => c.name),
@@ -52,7 +70,6 @@ export default function HomePage() {
     : undefined;
   const inStock = params.get('inStock') === 'true';
   const bookQuery = useBooks({
-    mode,
     q: query,
     categoryId,
     minPrice,
@@ -61,14 +78,10 @@ export default function HomePage() {
     sort,
     page,
   });
-  const totalPages =
-    bookQuery.data && 'totalPages' in bookQuery.data
-      ? bookQuery.data.totalPages
-      : 0;
-  const totalItems =
-    bookQuery.data && 'totalItems' in bookQuery.data
-      ? bookQuery.data.totalItems
-      : 0;
+  const totalPages = bookQuery.data?.totalPages ?? 0;
+  const totalItems = bookQuery.data?.totalItems ?? 0;
+  const metadata = bookQuery.data?.search;
+  const effectiveSort = metadata?.effectiveSort ?? sort;
   const books = bookQuery.data?.items ?? [];
   const selectCategory = (value: string) => {
     const next = new URLSearchParams(params);
@@ -217,6 +230,7 @@ export default function HomePage() {
         id="catalog"
         className="catalog panel"
       >
+        {categoryNotice && <p role="status">Thể loại đã thay đổi hoặc không còn tồn tại. Đã bỏ lọc thể loại.</p>}
         <div className="section-heading">
           <div>
             <span className="eyebrow">
@@ -226,19 +240,16 @@ export default function HomePage() {
               {query
                 ? `Kết quả cho “${query}”`
                 : category === 'Tất cả sách'
-                  ? (mode === 'keyword' && sort === 'featured' ? 'Sách nổi bật' : 'Những cuốn sách đáng đọc')
+                  ? (sort === 'featured' ? 'Sách nổi bật' : 'Những cuốn sách đáng đọc')
                   : category}
             </h2>
             <p>
-              {(query.trim() || (mode === 'keyword' && sort === 'featured')) && bookQuery.data?.search?.message
-                ? bookQuery.data.search.message
-                : 'Một chút tri thức, một chút cảm hứng cho mỗi ngày.'}
+              {metadata?.message || 'Một chút tri thức, một chút cảm hứng cho mỗi ngày.'}
             </p>
           </div>
-          {mode === 'keyword' && (
-            <select
+          <select
               aria-label="Sắp xếp sách"
-              value={sort}
+              value={effectiveSort}
               onChange={(e) => {
                 const next = new URLSearchParams(params);
                 next.set('sort', e.target.value);
@@ -249,15 +260,16 @@ export default function HomePage() {
               }}
             >
               <option value="newest">Mới nhất</option>
-              <option value="featured">Nổi bật trong 30 ngày</option>
+              {query.trim() ? <option value="relevance">Phù hợp nhất</option> : <option value="featured">Nổi bật trong 30 ngày</option>}
+              <option value="title_asc">Tên sách A–Z</option>
               <option value="price_asc">Giá thấp đến cao</option>
               <option value="price_desc">Giá cao đến thấp</option>
             </select>
-          )}
         </div>
-        {mode === 'semantic' && (
-          <p>Tối đa 20 sách phù hợp nhất · Sắp xếp theo mức độ phù hợp.</p>
+        {!bookQuery.isPending && !bookQuery.isError && metadata?.totalRelation === 'CANDIDATE_WINDOW' && (
+          <p role="status">Hiển thị {totalItems} sách phù hợp{metadata.candidateLimit ? ' · Giới hạn tối đa ' + metadata.candidateLimit + ' sách' : ''}{metadata.truncated ? ' · Có thể còn sách phù hợp ngoài danh sách này.' : '.'} Sắp xếp áp dụng trong danh sách này.</p>
         )}
+        {!bookQuery.isPending && !bookQuery.isError && metadata?.totalRelation === 'EXACT' && <p>{totalItems} đầu sách</p>}
         <CatalogFilters
           categories={categoryQuery.data ?? []}
           params={params}
@@ -279,18 +291,7 @@ export default function HomePage() {
             >
               Thử lại
             </button>
-            {mode === 'semantic' && (
-              <Button
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.set('mode', 'keyword');
-                  next.delete('page');
-                  setParams(next, { preventScrollReset: true });
-                }}
-              >
-                Chuyển sang tìm thông thường
-              </Button>
-            )}
+
           </div>
         ) : filtered.length ? (
           <div
@@ -323,7 +324,7 @@ export default function HomePage() {
             </button>
           </div>
         )}
-        {mode === 'keyword' && totalPages > 1 && (
+        {!bookQuery.isError && totalPages > 1 && (
           <div className="pagination">
             <button
               disabled={page === 0 || bookQuery.isFetching}
@@ -338,7 +339,7 @@ export default function HomePage() {
               Trang trước
             </button>
             <span>
-              Trang {page + 1} / {totalPages} · {totalItems} đầu sách
+              Trang {page + 1} / {totalPages}
             </span>
             <button
               disabled={page + 1 >= (totalPages ?? 0) || bookQuery.isFetching}

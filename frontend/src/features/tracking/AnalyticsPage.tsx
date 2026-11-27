@@ -57,7 +57,7 @@ export default function AnalyticsPage() {
           {query.data.topBooks.length ? <table><thead><tr><th>Sách</th><th>Lượt xem</th></tr></thead><tbody>{query.data.topBooks.map(b => <tr key={b.bookId}><td>{b.title} <small>#{b.bookId}</small></td><td>{b.views}</td></tr>)}</tbody></table> : <p>Chưa có lượt xem sách.</p>}
         </section>
         <section className="panel"><h2>10 nội dung tìm kiếm phổ biến</h2>
-          {query.data.topQueries.length ? <table><thead><tr><th>Nội dung</th><th>Chế độ</th><th>Lượt</th></tr></thead><tbody>{query.data.topQueries.map(q => <tr key={q.searchMode + ':' + q.query}><td>{q.query}</td><td>{q.searchMode}</td><td>{q.total}</td></tr>)}</tbody></table> : <p>Chưa có lượt tìm kiếm.</p>}
+          {query.data.topQueries.length ? <table><thead><tr><th>Nội dung</th><th>Chế độ</th><th>Lượt</th></tr></thead><tbody>{query.data.topQueries.map(q => <tr key={q.searchMode + ':' + q.query}><td>{q.query}</td><td>{{ hybrid: 'Kết hợp', keyword: 'Từ khóa', semantic: 'Ngữ nghĩa' }[q.searchMode] ?? q.searchMode}</td><td>{q.total}</td></tr>)}</tbody></table> : <p>Chưa có lượt tìm kiếm.</p>}
         </section>
       </div>
       <p>Tracking có thể thiếu do mạng hoặc đóng tab. “Đơn được ghi nhận” không dùng để đối soát doanh thu hay thay số đơn chính thức. Tin chat được tính khi tiếp nhận, kể cả khi AI trả lời lỗi.</p>

@@ -1,14 +1,23 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HomePage from './HomePage';
 
 const state = vi.hoisted(() => ({
   message: 'Tìm theo tên sách, tác giả, thể loại, nhà xuất bản và mô tả.',
-  mode: 'keyword',
+  status: 'READY',
+  totalItems: 0,
+  totalPages: 0,
+  totalRelation: 'CANDIDATE_WINDOW',
+  effectiveSort: undefined as string | undefined,
+  pending: false,
+  refetch: vi.fn(),
   error: false,
+  categorySuccess: true,
+  categoryFetching: false,
+  categoryError: false,
 }));
 
 vi.mock('../../hooks/useCatalog', () => ({
@@ -17,19 +26,22 @@ vi.mock('../../hooks/useCatalog', () => ({
       { id: 1, name: 'Kinh Doanh & Khởi Nghiệp', slug: 'kinh-doanh' },
       { id: 2, name: 'Công Nghệ & Lập Trình', slug: 'cong-nghe' },
     ],
-    isError: false,
+    isError: state.categoryError,
+    isSuccess: state.categorySuccess,
+    isFetching: state.categoryFetching,
+    refetch: vi.fn(),
   }),
   useBooks: () => ({
     data: {
       items: [],
-      totalItems: 0,
-      totalPages: 0,
-      search: { mode: state.mode, message: state.message },
+      totalItems: state.totalItems,
+      totalPages: state.totalPages,
+      search: { status: state.status, message: state.message, effectiveSort: state.effectiveSort, totalRelation: state.totalRelation, candidateLimit: 100, truncated: true },
     },
-    isPending: false,
+    isPending: state.pending,
     isError: state.error,
     error: new Error('AI unavailable'),
-    refetch: vi.fn(),
+    refetch: state.refetch,
   }),
 }));
 vi.mock('../../api/axiosClient', () => ({ apiError: () => 'Lỗi kết nối' }));
@@ -40,7 +52,8 @@ vi.mock('../../features/recommendations/ForYouSection', () => ({
 
 function Location() {
   const location = useLocation();
-  return <output aria-label="Đường dẫn hiện tại">{location.search}</output>;
+  const navigationType = useNavigationType();
+  return <output aria-label="Đường dẫn hiện tại" data-navigation={navigationType}>{location.search}</output>;
 }
 
 function page(path: string) {
@@ -58,7 +71,13 @@ beforeEach(() => {
     getStyle(element),
   );
   state.error = false;
-  state.mode = 'keyword';
+  state.categorySuccess = true;
+  state.categoryFetching = false;
+  state.categoryError = false;
+  state.status = 'READY';
+  state.totalItems = 0; state.totalPages = 0; state.pending = false;
+  state.totalRelation = 'CANDIDATE_WINDOW'; state.effectiveSort = undefined;
+  state.refetch.mockClear();
   state.message =
     'Tìm theo tên sách, tác giả, thể loại, nhà xuất bản và mô tả.';
 });
@@ -67,7 +86,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Semantic catalog search', () => {
+describe('Hybrid catalog search', () => {
+  it('clears only an invalid category after a successful idle categories load', () => {
+    page('/?category=Tên+cũ&q=Java&mode=semantic&sort=price_asc&inStock=true&page=2&custom=keep');
+    const params = new URLSearchParams(screen.getByLabelText('Đường dẫn hiện tại').textContent ?? '');
+    expect(params.has('category')).toBe(false);
+    expect(Object.fromEntries(params)).toEqual({ q: 'Java', sort: 'price_asc', inStock: 'true', page: '2', custom: 'keep' });
+    expect(screen.getByText(/Đã bỏ lọc thể loại/)).toBeTruthy();
+  });
+  it.each(['loading', 'error', 'refetching'])('keeps the category URL during %s', stateName => {
+    state.categorySuccess = stateName === 'refetching';
+    state.categoryFetching = stateName !== 'error';
+    state.categoryError = stateName === 'error';
+    page('/?category=Tên+cũ&q=Java&custom=keep');
+    const params = new URLSearchParams(screen.getByLabelText('Đường dẫn hiện tại').textContent ?? '');
+    expect(params.get('category')).toBe('Tên cũ');
+    expect(params.get('custom')).toBe('keep');
+    expect(screen.queryByText(/Đã bỏ lọc thể loại/)).toBeNull();
+  });
   it('keeps recommendations after the full catalog and before the reading banner', () => {
     page('/?q=Java&minPrice=100000&page=2');
     const catalog = document.getElementById('catalog');
@@ -78,7 +114,7 @@ describe('Semantic catalog search', () => {
     expect(recommendations.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('applies price and stock filters without changing semantic mode or query', async () => {
+  it('applies price and stock filters while preserving the query without mode', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     page('/?mode=semantic&q=học+Java');
     await user.click(screen.getByRole('button', { name: 'Bộ lọc' }));
@@ -94,7 +130,7 @@ describe('Semantic catalog search', () => {
     const params = new URLSearchParams(
       screen.getByLabelText('Đường dẫn hiện tại').textContent ?? '',
     );
-    expect(params.get('mode')).toBe('semantic');
+    expect(params.has('mode')).toBe(false);
     expect(params.get('q')).toBe('học Java');
     expect(params.get('minPrice')).toBe('50000');
     expect(params.get('maxPrice')).toBe('200000');
@@ -142,7 +178,7 @@ describe('Semantic catalog search', () => {
     const params = new URLSearchParams(
       screen.getByLabelText('Đường dẫn hiện tại').textContent ?? '',
     );
-    expect(params.get('mode')).toBe('semantic');
+    expect(params.has('mode')).toBe(false);
     expect(params.get('q')).toBe('sách hay');
     expect(params.has('category')).toBe(false);
     expect(params.has('minPrice')).toBe(false);
@@ -187,15 +223,15 @@ describe('Semantic catalog search', () => {
     );
     expect(params.get('category')).toBe('Kinh Doanh & Khởi Nghiệp');
     expect(params.get('maxPrice')).toBe('200000');
-    expect(params.get('mode')).toBe('semantic');
+    expect(params.has('mode')).toBe(false);
     expect(params.has('page')).toBe(false);
   }, 15000);
 
-  it('defaults keyword search to newest and displays the actual search mode', () => {
+  it('defaults search to relevance and displays the response message', () => {
     page('/?q=bớt%20trì%20hoãn');
     expect(
       (screen.getByLabelText('Sắp xếp sách') as HTMLSelectElement).value,
-    ).toBe('newest');
+    ).toBe('relevance');
     expect(
       screen.getByText(
         'Tìm theo tên sách, tác giả, thể loại, nhà xuất bản và mô tả.',
@@ -218,17 +254,18 @@ describe('Semantic catalog search', () => {
     expect(params.has('page')).toBe(false);
   });
 
-  it('semantic mode hides sort and pagination', () => {
-    state.mode = 'semantic';
-    state.message = 'Hiển thị tối đa 20 sách phù hợp nhất với nhu cầu.';
-    page('/?mode=semantic&q=thói%20quen');
-    expect(screen.queryByLabelText('Sắp xếp sách')).toBeNull();
-    expect(screen.queryByText('Trang trước')).toBeNull();
-    expect(screen.getByText(state.message)).toBeTruthy();
+  it('keeps sorting and pagination for hybrid results', async () => {
+    state.totalItems = 100; state.totalPages = 7;
+    page('/?mode=semantic&q=Java');
+    expect(screen.getByLabelText('Sắp xếp sách')).toBeTruthy();
+    expect(screen.getByText(/Hiển thị 100 sách phù hợp/)).toBeTruthy();
+    await userEvent.setup().click(screen.getByText('Trang sau'));
+    expect(screen.getByLabelText('Đường dẫn hiện tại').textContent).toContain('page=1');
+    expect(screen.getByLabelText('Đường dẫn hiện tại').textContent).not.toContain('mode');
   });
 
-  it('shows the keyword response without claiming semantic search', () => {
-    state.mode = 'keyword';
+  it('shows degraded search feedback without requiring a mode choice', () => {
+    state.status = 'DEGRADED';
     state.message =
       'Tìm kiếm theo ý nghĩa tạm chưa sẵn sàng. Hiện hiển thị kết quả theo từ khóa.';
     page('/?q=thói%20quen');
@@ -239,20 +276,34 @@ describe('Semantic catalog search', () => {
       ),
     ).toBeNull();
   });
-  it('lets the user explicitly switch from a failed semantic search to keyword and keeps filters', async () => {
+  it('retries errors without offering search modes', async () => {
     state.error = true;
-    state.mode = 'semantic';
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    page('/?mode=semantic&q=thói%20quen&maxPrice=150000');
-    await user.click(
-      screen.getByRole('button', { name: 'Chuyển sang tìm thông thường' }),
-    );
-    const params = new URLSearchParams(
-      screen.getByLabelText('Đường dẫn hiện tại').textContent ?? '',
-    );
-    expect(params.get('mode')).toBe('keyword');
-    expect(params.get('q')).toBe('thói quen');
-    expect(params.get('maxPrice')).toBe('150000');
-    expect(screen.getByLabelText('Sắp xếp sách')).toBeTruthy();
+    page('/?q=Java&maxPrice=150000');
+    expect(screen.getByRole('alert').textContent).toBe('Lỗi kết nối');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(state.refetch).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Chuyển sang tìm thông thường')).toBeNull();
+  });
+  it('normalizes legacy mode and featured sort while preserving filters', () => {
+    page('/?mode=keyword&q=Java&sort=featured&minPrice=10000&maxPrice=200000&inStock=true');
+    const params = new URLSearchParams(screen.getByLabelText('Đường dẫn hiện tại').textContent ?? '');
+    expect(params.has('mode')).toBe(false);
+    expect(params.get('sort')).toBe('relevance');
+    expect(params.get('minPrice')).toBe('10000');
+    expect(params.get('maxPrice')).toBe('200000');
+    expect(params.get('inStock')).toBe('true');
+    expect(screen.getByLabelText('Đường dẫn hiện tại').getAttribute('data-navigation')).toBe('REPLACE');
+  });
+  it('shows pending search feedback', () => {
+    state.pending = true; page('/?q=Java');
+    expect(screen.getByText('Đang tải sách…').getAttribute('role')).toBe('status');
+  });
+  it('shows exact browse totals and uses the server effective sort', () => {
+    state.totalRelation = 'EXACT'; state.totalItems = 321;
+    state.effectiveSort = 'featured';
+    page('/');
+    expect(screen.getByText('321 đầu sách')).toBeTruthy();
+    expect((screen.getByLabelText('Sắp xếp sách') as HTMLSelectElement).value).toBe('featured');
+    expect(screen.queryByText(/Giới hạn tối đa/)).toBeNull();
   });
 });

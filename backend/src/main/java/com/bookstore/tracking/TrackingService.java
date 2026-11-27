@@ -56,7 +56,7 @@ public class TrackingService {
             }
             case SEARCH_SUBMITTED -> {
                 if (r.bookId() != null || r.query() == null || r.query().strip().isEmpty()
-                        || r.query().strip().length() > 500 || !Set.of("keyword", "semantic").contains(Objects.toString(r.searchMode(), "")))
+                        || r.query().strip().length() > 500 || r.searchMode() != null && !Set.of("keyword", "semantic", "hybrid").contains(r.searchMode()))
                     invalid();
             }
             default -> invalid(); // Server events must never be accepted from the browser.
@@ -90,7 +90,7 @@ public class TrackingService {
     public void recordClient(TrackingDtos.ClientEvent r, TrackingDtos.Context context) {
         var event = create(r.eventType(), r.eventId().toLowerCase(Locale.ROOT), context, r.bookId(), null);
         event.query = r.query() == null ? null : r.query().strip();
-        event.searchMode = r.searchMode();
+        event.searchMode = r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "hybrid" : null;
         event.source = r.source() != null ? r.source() : r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "SEARCH" : "CATALOG";
         safeRecord(event);
     }

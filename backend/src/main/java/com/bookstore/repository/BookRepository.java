@@ -8,6 +8,19 @@ import org.springframework.data.domain.Pageable;
 import java.util.*;
 
 public interface BookRepository extends JpaRepository<Book, Integer>, JpaSpecificationExecutor<Book> {
+    interface CategoryCount {
+        Integer getCategoryId();
+        long getBookCount();
+    }
+
+    @Query("select b.category.id as categoryId,count(b) as bookCount from Book b where b.category.id in :ids group by b.category.id")
+    List<CategoryCount> countByCategoryIds(Collection<Integer> ids);
+
+    long countByCategoryId(Integer categoryId);
+
+    @Query("select b.id from Book b where b.category.id=:categoryId")
+    List<Integer> findIdsByCategoryId(Integer categoryId);
+
     @EntityGraph(attributePaths = {"category", "author", "publisher"})
     List<Book> findByStatusOrderByIdAsc(String status, Pageable pageable);
 

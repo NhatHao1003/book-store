@@ -62,6 +62,21 @@ export interface CartMergeResponse {
   }[];
 }
 
+export interface AvailableVoucher {
+  id: number;
+  code: string;
+  name: string;
+  discountType: string;
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscountAmount: number | null;
+  endAt: string;
+  eligible: boolean;
+  reasonCode: string | null;
+  missingAmount: number;
+  discountAmount: number;
+}
+
 export interface OrderReceipt {
   id: number;
   code: string;

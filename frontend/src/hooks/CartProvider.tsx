@@ -43,6 +43,8 @@ function useCartValue() {
   const owner = token ? (user ? `account:${user.id}` : 'bootstrap') : 'guest';
   const currentOwner = useRef(owner);
   currentOwner.current = owner;
+  const running = useRef<{ owner: string; token: string | null } | null>(null);
+  const lastPromotion = useRef<{ owner: string; token: string | null; code: string | null } | null>(null);
   let guest;
   let storageError: Error | null = null;
   let pending = null;
@@ -158,10 +160,25 @@ function useCartValue() {
     id?: number;
     quantity?: number;
     promotion?: boolean;
+    code?: string;
     owner: string;
     token: string | null;
     key: typeof key;
   };
+  const isCurrent = (op: { owner: string; token: string | null }) => {
+    const auth = store.getState().auth;
+    return currentOwner.current === op.owner && auth.token === op.token
+      && (auth.token ? `account:${auth.user?.id}` : 'guest') === op.owner;
+  };
+  useEffect(() => {
+    if (!query.data) return;
+    const previous = lastPromotion.current;
+    const code = query.data.promotionCode;
+    if (previous?.owner === owner && previous.token === token && previous.code && !code && query.data.count > 0)
+      message.warning(`Mã ${previous.code} không còn hợp lệ và đã được gỡ khỏi giỏ hàng.`);
+    lastPromotion.current = { owner, token, code };
+    void client.invalidateQueries({ queryKey: ['available-vouchers', owner] });
+  }, [query.data, owner, token, client]);
   const mutation = useMutation({
     mutationFn: async (op: Operation) => {
       if (currentOwner.current !== op.owner || op.owner === 'bootstrap')
@@ -175,6 +192,12 @@ function useCartValue() {
           throw e;
       }
       if (op.owner !== 'guest') {
+        if (op.code !== undefined) {
+          const { data } = await axiosClient.post<{ cart: Cart }>(
+            '/promotions/validate', { code: op.code }, { headers },
+          );
+          return data.cart;
+        }
         const url = op.promotion
           ? '/cart/promotion'
           : op.method === 'post'
@@ -235,21 +258,19 @@ function useCartValue() {
       client.setQueryData(['cart', 'guest', next.revision], data);
       return data;
     },
-    onMutate: async () => {
-      await client.cancelQueries({ queryKey: ['cart'] });
+    onMutate: async (op) => {
+      await client.cancelQueries({ queryKey: op.key, exact: true });
     },
     onSuccess: (data, op) => {
-      if (
-        currentOwner.current !== op.owner ||
-        store.getState().auth.token !== op.token
-      )
-        return;
+      if (!isCurrent(op)) return;
+      if (op.promotion && op.method === 'delete')
+        lastPromotion.current = { owner: op.owner, token: op.token, code: null };
       if (op.owner !== 'guest') client.setQueryData(op.key, data);
       if (op.method === 'post')
         void client.invalidateQueries({ queryKey: ['recommendations'] });
     },
-    onError: (e) => {
-      message.error(apiError(e));
+    onError: (e, op) => {
+      if (isCurrent(op) && !op.promotion) message.error(apiError(e));
     },
   });
   const error =
@@ -260,15 +281,22 @@ function useCartValue() {
       : null) ??
     query.error;
   const blocked = !!pending;
-  const run = (op: Omit<Operation, 'owner' | 'token' | 'key'>) =>
-    mutation.mutateAsync({ ...op, owner, token, key });
+  const run = (op: Omit<Operation, 'owner' | 'token' | 'key'>) => {
+    if (running.current && isCurrent(running.current))
+      return Promise.reject(new Error('Giỏ hàng đang được cập nhật. Vui lòng chờ.'));
+    const operation = { ...op, owner, token, key };
+    running.current = operation;
+    return mutation.mutateAsync(operation).finally(() => {
+      if (running.current === operation) running.current = null;
+    });
+  };
   return {
     cart: query.data,
     items: query.data?.items.map((i) => ({ ...i, book: asBook(i.book) })) ?? [],
     count: query.data?.count ?? 0,
     loading: !error && query.isPending,
     error,
-    busy: mutation.isPending || query.isPending || !!error || blocked,
+    busy: (mutation.isPending && !!mutation.variables && isCurrent(mutation.variables)) || query.isPending || !!error || blocked,
     mergePending: blocked,
     prepareAuthentication: () => {
       try {
@@ -313,16 +341,9 @@ function useCartValue() {
     },
     removePromotion: () => run({ method: 'delete', promotion: true }),
     applyPromotion: async (code: string) => {
-      if (!user || !token || blocked)
+      if (user?.role !== 'CUSTOMER' || !token || blocked)
         throw new Error('Vui lòng đăng nhập và hoàn tất gộp giỏ.');
-      const headers = cartHeaders(owner, token);
-      const { data } = await axiosClient.post<{ cart: Cart }>(
-        '/promotions/validate',
-        { code },
-        { headers },
-      );
-      cartHeaders(owner, token);
-      if (currentOwner.current === owner) client.setQueryData(key, data.cart);
+      await run({ method: 'post', promotion: true, code });
     },
   };
 }
