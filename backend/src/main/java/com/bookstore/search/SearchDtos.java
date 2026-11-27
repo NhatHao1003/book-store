@@ -13,9 +13,7 @@ public final class SearchDtos {
     private SearchDtos() {
     }
 
-    // Một DTO cho form tìm kiếm; page/sort chỉ dùng trong chế độ keyword.
     public static class SearchRequest {
-        private String mode = "keyword";
         @Size(max = 500)
         private String q = "";
         @Positive
@@ -25,16 +23,10 @@ public final class SearchDtos {
         @DecimalMin("0")
         private BigDecimal maxPrice;
         private boolean inStock;
-        private String sort = "newest";
+        private String sort;
         private int page;
         private int size = 15;
 
-        public String getMode() {
-            return mode;
-        }
-        public void setMode(String mode) {
-            this.mode = mode;
-        }
         public String getQ() {
             return q;
         }
@@ -110,7 +102,8 @@ public final class SearchDtos {
         }
     }
 
-    public record SearchMetadata(String mode, String status, String message) {
+    public record SearchMetadata(String status, String message, String effectiveSort, String totalRelation,
+                                 Integer candidateLimit, boolean truncated) {
     }
 
     public record CatalogResponse(List<BookResponse> items, int page, int size, long totalItems,

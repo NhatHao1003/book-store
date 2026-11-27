@@ -19,6 +19,7 @@ import { asBook, type BookResponse } from '../../api/contracts';
 import { apiError } from '../../api/axiosClient';
 import { formatCurrency as money } from '../../utils/formatCurrency';
 import BookCover from '../../components/book/BookCover';
+import FavoriteButton from '../../components/book/FavoriteButton';
 import BookReviews from '../../features/reviews/BookReviews';
 
 export default function BookDetailPage() {
@@ -270,6 +271,7 @@ function BookDetail({
           </div>
 
           <div className="detail-actions tw-flex tw-flex-wrap tw-gap-3">
+            <FavoriteButton id={book.id} title={book.title} />
             <button
               className="button"
               disabled={busy || remaining === 0}

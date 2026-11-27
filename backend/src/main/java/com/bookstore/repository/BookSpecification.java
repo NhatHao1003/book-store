@@ -16,11 +16,17 @@ public final class BookSpecification {
     public static Specification<Book> filtered(BookFilters filters, String keyword) {
         return (root, query, cb) -> {
             // Fetch quan hệ một-một/nhiều-một, không fetch collection khi phân trang.
-            if (query.getResultType() != Long.class) {
+            if (query.getResultType() == Book.class) {
                 root.fetch("category", JoinType.LEFT);
                 root.fetch("author", JoinType.LEFT);
                 root.fetch("publisher", JoinType.LEFT);
             }
+            return predicates(filters, keyword).toPredicate(root, query, cb);
+        };
+    }
+
+    public static Specification<Book> predicates(BookFilters filters, String keyword) {
+        return (root, query, cb) -> {
             var predicates = new ArrayList<Predicate>();
             predicates.add(cb.equal(root.get("status"), "ACTIVE"));
             if (filters.categoryId() != null) {
@@ -41,7 +47,7 @@ public final class BookSpecification {
                 predicates.add(cb.or(cb.like(cb.lower(root.get("title")), term, '\\'),
                         cb.like(cb.lower(root.join("author", JoinType.LEFT).get("name")), term, '\\'),
                         cb.like(cb.lower(root.join("publisher", JoinType.LEFT).get("name")), term, '\\'),
-                        cb.like(cb.lower(root.get("category").get("name")), term, '\\'),
+                        cb.like(cb.lower(root.join("category", JoinType.LEFT).get("name")), term, '\\'),
                         cb.like(cb.lower(root.get("description")), term, '\\')));
             }
             return cb.and(predicates.toArray(Predicate[]::new));

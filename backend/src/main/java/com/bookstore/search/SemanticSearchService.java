@@ -7,6 +7,7 @@ import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookSpecification;
 import com.bookstore.search.SearchDtos.*;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -23,17 +24,42 @@ public class SemanticSearchService {
     private final CatalogMapper mapper;
     private final SearchConfiguration.Properties properties;
     private final TransactionTemplate read;
+    private final EmbeddingModel model;
+    private final VectorCandidateRepository vectors;
 
     public SemanticSearchService(ObjectProvider<VectorStore> stores, SearchIndexService index,
                                  BookRepository books, CatalogMapper mapper,
-                                 SearchConfiguration.Properties properties, PlatformTransactionManager transactions) {
+                                 SearchConfiguration.Properties properties, PlatformTransactionManager transactions,
+                                 ObjectProvider<EmbeddingModel> models,
+                                 VectorCandidateRepository vectors) {
         this.store = stores.getIfAvailable();
+        this.model = models.getIfAvailable();
+        this.vectors = vectors;
         this.index = index;
         this.books = books;
         this.mapper = mapper;
         this.properties = properties;
         this.read = new TransactionTemplate(transactions);
         this.read.setReadOnly(true);
+    }
+
+    public record CandidateResult(List<Integer> ids, String status) { }
+
+    public CandidateResult candidates(String q, BookFilters filters, int limit) {
+        String trimmed = q == null ? "" : q.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 500 || filters == null || limit < 1 || limit > 101) {
+            throw new BusinessException(400, "INVALID_QUERY", "Invalid semantic candidate query");
+        }
+        filters.validate();
+        if (!properties.enabled() || model == null) return new CandidateResult(List.of(), "DISABLED");
+        try {
+            if (index.countVectors() == 0) return new CandidateResult(List.of(), "NO_INDEX");
+            // Embedding HTTP completes before the short JDBC query acquires its connection.
+            var embedding = model.embed(trimmed);
+            return new CandidateResult(vectors.find(embedding, filters, properties.minSimilarity(), limit), "READY");
+        } catch (RuntimeException failure) {
+            return new CandidateResult(List.of(), "UNAVAILABLE");
+        }
     }
 
     public SemanticResponse search(SemanticQuery query) {
@@ -79,8 +105,9 @@ public class SemanticSearchService {
     }
 
     private SemanticResponse response(List<BookResponse> items, int limit) {
-        return new SemanticResponse(items, limit, new SearchMetadata("semantic", "READY",
-                "Hiển thị tối đa " + limit + " sách phù hợp nhất với nhu cầu."));
+        return new SemanticResponse(items, limit, new SearchMetadata("READY",
+                "Hiển thị tối đa " + limit + " sách phù hợp nhất với nhu cầu.",
+                "relevance", "CANDIDATE_WINDOW", limit, false));
     }
 
     private BusinessException unavailable(String status, String message) {

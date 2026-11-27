@@ -3,6 +3,7 @@ package com.bookstore.config;
 import com.bookstore.security.JwtAuthenticationFilter;
 import com.bookstore.exception.GlobalExceptionHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -49,6 +50,8 @@ public class SecurityConfig {
         }).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(f -> f.disable()).httpBasic(b -> b.disable()).logout(l -> l.disable())
                 .authorizeHttpRequests(a -> a
+                        // Preserve the original 404/500 instead of reporting an expired login on error dispatch.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/ping", "/api/auth/register", "/api/auth/login", "/actuator/health",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()

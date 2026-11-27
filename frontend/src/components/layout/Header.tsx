@@ -5,7 +5,10 @@ import {
   Leaf,
   ArrowRight,
   Phone,
-  ChevronDown,
+  Heart,
+  UserRound,
+  Lock,
+  LogOut,
   X,
 } from 'lucide-react';
 import {
@@ -16,14 +19,13 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { useCart } from '../../hooks/useCart';
-import { formatCurrency as money } from '../../utils/formatCurrency';
 import { useAppSelector, useAppDispatch } from '../../store/hooks';
 import { signedOut } from '../../store/authSlice';
 import { trackEvent } from '../../features/tracking/trackEvent';
 import { axiosClient, apiError } from '../../api/axiosClient';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Switch, message } from 'antd';
-import type { SearchMode } from '../../features/search/searchTypes';
+import { Button, Dropdown, message } from 'antd';
+import { useFavorites } from '../../hooks/useFavorites';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export function Logo() {
@@ -87,23 +89,20 @@ export default function Header() {
       client.removeQueries({ queryKey: ['recommendations'] });
       client.removeQueries({ queryKey: ['order'] });
       client.removeQueries({ queryKey: ['cart'] });
+      await client.cancelQueries({ queryKey: ['my-orders'] });
+      client.removeQueries({ queryKey: ['my-orders'] });
       navigate('/');
     } catch (e) {
       message.error(apiError(e));
     }
   };
-  const { count, items } = useCart();
+  const { count } = useCart();
+  const { ids: favorites } = useFavorites();
   const navigate = useNavigate();
   const { pathname, hash } = useLocation();
   const [params] = useSearchParams();
   const appliedQuery = params.get('q') ?? '';
   const [query, setQuery] = useState(appliedQuery);
-  const appliedMode =
-    params.get('mode') === 'semantic' ? 'semantic' : 'keyword';
-  const [mode, setMode] = useState<SearchMode>(appliedMode);
-  useEffect(() => {
-    setMode(appliedMode);
-  }, [appliedMode]);
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -116,7 +115,6 @@ export default function Header() {
       const next = new URLSearchParams(params);
       next.delete('q');
       next.delete('mode');
-      setMode('keyword');
       next.delete('page');
       if (next.get('sort') === 'relevance') {
         next.delete('sort');
@@ -164,28 +162,21 @@ export default function Header() {
                 if ((params.get('q') ?? '') === query) {
                   void client.invalidateQueries({ queryKey: ['books'] });
                 }
-                if (mode === 'semantic' && !query.trim()) {
-                  message.info('Vui lòng nhập nhu cầu tìm sách.');
-                  return;
-                }
                 if (query.trim())
                   void trackEvent({
                     eventId: crypto.randomUUID(),
                     eventType: 'SEARCH_SUBMITTED',
                     query: query.trim(),
-                    searchMode: mode,
                     source: 'SEARCH',
                   });
                 const next = new URLSearchParams(
                   pathname === '/' ? params : undefined,
                 );
                 next.set('q', query.trim());
-                next.set('mode', mode);
+                next.delete('mode');
                 next.delete('page');
-                if (mode === 'semantic') {
-                  next.delete('sort');
-                  next.delete('size');
-                }
+                if (query.trim() && next.get('sort') === 'featured') next.set('sort', 'relevance');
+                if (!query.trim() && next.get('sort') === 'relevance') next.delete('sort');
                 navigate('/?' + next.toString() + '#catalog', {
                   state: { scrollToCatalog: true },
                 });
@@ -195,11 +186,7 @@ export default function Header() {
               <input
                 ref={searchInput}
                 aria-label="Tìm kiếm sách"
-                placeholder={
-                  mode === 'semantic'
-                    ? 'Ví dụ: sách lập trình cho người mới bắt đầu…'
-                    : 'Tên sách, tác giả, thể loại, NXB hoặc mô tả…'
-                }
+                placeholder="Tên sách, tác giả hoặc mô tả cuốn sách bạn muốn tìm…"
                 maxLength={500}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -219,84 +206,41 @@ export default function Header() {
                 Tìm kiếm <ArrowRight size={16} />
               </button>
             </form>
-            <div className="tw-mt-2 tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-muted">
-              <Switch
-                id="semantic-search"
-                aria-label="Tìm theo nhu cầu"
-                size="small"
-                checked={mode === 'semantic'}
-                onChange={(checked) =>
-                  setMode(checked ? 'semantic' : 'keyword')
-                }
-              />
-              <label
-                htmlFor="semantic-search"
-                className="tw-cursor-pointer"
-              >
-                Tìm theo nhu cầu
-              </label>
-              <span className="mobile:tw-hidden">
-                ·{' '}
-                {mode === 'semantic'
-                  ? 'Hiểu ý nghĩa câu tìm'
-                  : 'Đang tìm theo thông tin sách'}
-              </span>
-            </div>
           </div>
-          <Link
-            className="header-cart"
-            to="/cart"
-            aria-label={`Giỏ hàng: ${count} cuốn sách`}
-          >
-            <span className="bag-icon">
-              <ShoppingBag size={23} />
-              <b>{count}</b>
-            </span>
-            <span>
-              <small>Giỏ hàng của bạn</small>
-              <strong>
-                {money(
-                  items.reduce((n, i) => n + i.quantity * i.book.price, 0),
-                )}
-              </strong>
-            </span>
-          </Link>
+          <div className="header-actions" role="group" aria-label="Tiện ích cá nhân">
+            <Link className="header-action" to="/favorites" aria-label="Yêu thích">
+              <span className="bag-icon"><Heart size={22} />{favorites.length > 0 && <b>{favorites.length}</b>}</span>
+              <span className="header-action-label">Yêu thích</span>
+            </Link>
+            <Link className="header-action" to="/cart" aria-label={`Giỏ hàng: ${count} cuốn sách`}>
+              <span className="bag-icon"><ShoppingBag size={22} /><b>{count}</b></span>
+              <span className="header-action-label">Giỏ hàng</span>
+            </Link>
+            {user ? (
+              <Dropdown trigger={['click']} placement="bottomRight" menu={{ items: [
+                { key: 'profile', icon: <UserRound size={16} />, label: <Link to="/account?tab=profile">Thông tin cá nhân</Link> },
+                { key: 'orders', icon: <ShoppingBag size={16} />, label: <Link to="/account?tab=orders">Đơn hàng của tôi</Link> },
+                { key: 'password', icon: <Lock size={16} />, label: <Link to="/account?tab=password">Đổi mật khẩu</Link> },
+                ...(user.role === 'ADMIN' ? [{ key: 'admin', label: <Link to="/admin/books">Quản trị cửa hàng</Link> }] : []),
+                { type: 'divider' },
+                { key: 'logout', icon: <LogOut size={16} />, label: 'Đăng xuất', onClick: () => {
+                  if (pathname === '/account') {
+                    document.getElementById('account-logout')?.click();
+                  } else void logout();
+                } },
+              ] }}>
+                <button type="button" className="header-action" aria-label="Tài khoản" aria-haspopup="menu" title={user.fullName}>
+                  <UserRound size={22} /><span className="header-action-label">Tài khoản</span>
+                </button>
+              </Dropdown>
+            ) : <Link className="header-action" to="/login?redirect=/account" aria-label="Tài khoản"><UserRound size={22} /><span className="header-action-label">Tài khoản</span></Link>}
+          </div>
         </div>
         <nav className="navigation">
           <div className="container">
-            <NavLink
-              to="/"
-              end
-            >
-              <BookOpen size={16} /> Khám phá sách
-            </NavLink>
+            <NavLink to="/" end><BookOpen size={16} /> Khám phá sách</NavLink>
             <a href="/#catalog">Sách mới phát hành</a>
-            <NavLink to="/cart">Giỏ hàng</NavLink>
-            <NavLink to="/checkout">Thanh toán</NavLink>
-            {user?.role === 'ADMIN' && (
-              <Link to="/admin/books">Quản trị cửa hàng</Link>
-            )}
-            {user ? (
-              <>
-                <NavLink to="/account" title="Quản lý tài khoản & Đơn hàng">
-                  Tài khoản ({user.fullName})
-                </NavLink>
-                <button
-                  className="auth-nav"
-                  onClick={() => void logout()}
-                >
-                  Đăng xuất
-                </button>
-              </>
-            ) : (
-              <NavLink to="/login">Đăng nhập</NavLink>
-            )}
-            <span className="eco-note">
-              <Leaf size={15} /> Đọc sách, nuôi dưỡng tương lai
-            </span>
-            <span className="mobile-label">
-              EcoBook <ChevronDown size={14} />
-            </span>
+
           </div>
         </nav>
       </header>

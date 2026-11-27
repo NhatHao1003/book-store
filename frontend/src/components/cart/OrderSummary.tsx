@@ -6,6 +6,7 @@ import { useCart } from '../../hooks/useCart';
 import { apiError } from '../../api/axiosClient';
 import { useAppSelector } from '../../store/hooks';
 import { formatCurrency as money } from '../../utils/formatCurrency';
+import VoucherPicker from '../../features/promotions/VoucherPicker';
 
 export default function OrderSummary({
   checkout = false,
@@ -19,6 +20,7 @@ export default function OrderSummary({
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [applying, setApplying] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   if (!cart) return null;
   const unavailable = cart.items.some((i) => !i.available);
   const apply = async () => {
@@ -78,6 +80,7 @@ export default function OrderSummary({
         <label htmlFor="coupon">
           <Tag size={15} /> Mã giảm giá
         </label>
+        {user?.role === 'CUSTOMER' && <Button htmlType="button" className="voucher-open" disabled={busy || applying || submitting} onClick={() => setPickerOpen(true)}>Chọn voucher</Button>}
         <div>
           <input
             id="coupon"
@@ -113,6 +116,7 @@ export default function OrderSummary({
                 : 'Đăng nhập Customer để áp dụng mã giảm giá.')}
         </small>
       </div>
+      <VoucherPicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
       <div className="summary-total">
         <span>Tổng thanh toán</span>
         <strong>{money(cart.total)}</strong>

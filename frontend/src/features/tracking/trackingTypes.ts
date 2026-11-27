@@ -2,7 +2,7 @@ export type ClientEvent = {
   eventId: string;
 } & (
   | { eventType: 'BOOK_VIEW' | 'RECOMMENDATION_CLICK'; bookId: number; source: 'CATALOG' | 'SEARCH' | 'CHAT' }
-  | { eventType: 'SEARCH_SUBMITTED'; query: string; searchMode: 'keyword' | 'semantic'; source: 'SEARCH' }
+  | { eventType: 'SEARCH_SUBMITTED'; query: string; source: 'SEARCH' }
 );
 
 export interface Analytics {

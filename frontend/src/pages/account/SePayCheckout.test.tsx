@@ -10,6 +10,8 @@ import CheckoutSuccessPage from './CheckoutSuccessPage';
 
 const state = vi.hoisted(() => ({
   mergePending: false,
+  busy: false,
+  promotionCode: null as string | null,
   auth: { token: 'token-a', user: { id: 7, role: 'CUSTOMER', fullName: 'Customer',
     phone: '0901234567', email: 'buyer@example.test', address: '123 Test Street' } },
   refresh: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +19,7 @@ const state = vi.hoisted(() => ({
 vi.mock('../../store/hooks', () => ({ useAppSelector: (select: (s: typeof state) => unknown) => select(state) }));
 vi.mock('../../hooks/useCart', () => ({ useCart: () => ({
   items: [{ book: { id: 1, title: 'Book', price: 100000 }, quantity: 1 }],
-  count: 1, cart: { shippingFee: 30000 }, refresh: state.refresh,
+  count: 1, cart: { shippingFee: 30000, promotionCode: state.promotionCode }, refresh: state.refresh, busy: state.busy,
   loading: false, error: null, mergePending: state.mergePending,
 }) }));
 vi.mock('../../components/cart/OrderSummary', () => ({ default: () =>
@@ -39,7 +41,7 @@ function show(path = '/checkout/success?order=42&payment=success') {
   </MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
-  sessionStorage.clear(); state.refresh.mockResolvedValue(undefined); state.auth.token = 'token-a'; state.mergePending = false;
+  sessionStorage.clear(); state.refresh.mockReset().mockResolvedValue(undefined); state.auth.token = 'token-a'; state.mergePending = false; state.busy = false; state.promotionCode = null;
 });
 afterEach(() => { cleanup(); client?.clear(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -139,6 +141,37 @@ it('allows editing after a definitively rejected checkout', async () => {
   await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeTruthy());
   expect(sessionStorage.getItem('ecobook-checkout:7')).toBeNull();
+});
+
+it('refreshes a rejected voucher and requires confirmation with a new request key', async () => {
+  state.promotionCode = 'TEN';
+  state.refresh.mockImplementation(async () => { state.promotionCode = null; });
+  const post = vi.spyOn(axiosClient, 'post').mockRejectedValueOnce({ isAxiosError: true,
+    response: { status: 400, data: { code: 'INVALID_PROMOTION', detail: 'Voucher đã hết hạn' } } }).mockResolvedValue({ data: receipt });
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: receipt });
+  show('/checkout');
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
+  await waitFor(() => expect(state.refresh).toHaveBeenCalled());
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByDisplayValue('123 Test Street')).toBeTruthy();
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0][1]).toMatchObject({ promotionCode: 'TEN' });
+  expect(post.mock.calls[1][1]).toMatchObject({ promotionCode: null });
+  expect(post.mock.calls[1][2]?.headers?.['Idempotency-Key']).not.toBe(post.mock.calls[0][2]?.headers?.['Idempotency-Key']);
+});
+
+it('blocks form submission while the cart is applying a voucher', async () => {
+  state.busy = true;
+  const post = vi.spyOn(axiosClient, 'post');
+  show('/checkout');
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('does not replay checkout while guest cart merge is pending', async () => {

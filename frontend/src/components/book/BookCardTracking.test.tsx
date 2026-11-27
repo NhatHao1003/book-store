@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import BookCard from './BookCard';
 import type { Book } from '../../types/book';
+vi.mock('../../store/hooks', () => ({ useAppSelector: () => undefined }));
 
 const state = vi.hoisted(() => ({ track: vi.fn(), add: vi.fn() }));
 vi.mock('../../features/tracking/trackEvent', () => ({ trackEvent: state.track }));

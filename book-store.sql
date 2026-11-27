@@ -31,7 +31,8 @@ CREATE TABLE `categories` (
   `icon` VARCHAR(60) DEFAULT NULL COMMENT 'Mã biểu tượng FontAwesome',
   `description` TEXT DEFAULT NULL COMMENT 'Mô tả thể loại',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  CONSTRAINT `uk_categories_name` UNIQUE (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Danh mục sách';
 
 -- Bảng Tác Giả

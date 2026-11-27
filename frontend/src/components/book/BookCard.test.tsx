@@ -10,6 +10,7 @@ import {
 } from 'react-router-dom';
 import BookCard from './BookCard';
 import type { Book } from '../../types/book';
+vi.mock('../../store/hooks', () => ({ useAppSelector: () => undefined }));
 
 vi.mock('../../hooks/useCart', () => ({
   useCart: () => ({ add: vi.fn(), items: [], busy: false }),

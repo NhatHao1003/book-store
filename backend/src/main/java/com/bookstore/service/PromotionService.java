@@ -8,6 +8,13 @@ import org.springframework.stereotype.Service;
 import java.math.*;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.List;
+import com.bookstore.dto.AdminDtos;
+import com.bookstore.dto.AdminDtos.*;
+import com.bookstore.dto.ApiDtos.*;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PromotionService {
@@ -27,15 +34,108 @@ public class PromotionService {
     }
 
     public BigDecimal discount(Promotion p, BigDecimal subtotal) {
-        Instant now = Instant.now();
-        if (!p.active || now.isBefore(p.startAt) || !now.isBefore(p.endAt) || p.usedCount >= p.usageLimit)
-            throw new BusinessException(400, "INVALID_PROMOTION", "Mã giảm giá đã hết hạn hoặc hết lượt dùng.");
-        if (subtotal.compareTo(p.minOrderValue) < 0)
+        var result=evaluate(p,subtotal,true,Instant.now());
+        if ("MIN_ORDER_NOT_MET".equals(result.reasonCode()))
             throw new BusinessException(400, "PROMOTION_MINIMUM", "Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã.");
+        if (!result.eligible())
+            throw new BusinessException(400,"INVALID_PROMOTION","Mã giảm giá đã hết hạn hoặc hết lượt dùng.");
+        return result.discountAmount();
+    }
+
+    public record Eligibility(boolean eligible,String reasonCode,BigDecimal missingAmount,BigDecimal discountAmount) {}
+
+    public String status(Promotion p,Instant now) {
+        if (!p.active) return "DISABLED";
+        if (now.isBefore(p.startAt)) return "UPCOMING";
+        if (!now.isBefore(p.endAt)) return "EXPIRED";
+        if (p.usedCount>=p.usageLimit) return "EXHAUSTED";
+        return "ACTIVE";
+    }
+
+    public Eligibility evaluate(Promotion p,BigDecimal subtotal,boolean hasItems,Instant now) {
+        String reason=!hasItems?"EMPTY_CART":switch(status(p,now)) {
+            case "DISABLED" -> "DISABLED"; case "UPCOMING" -> "NOT_STARTED";
+            case "EXPIRED" -> "EXPIRED"; case "EXHAUSTED" -> "USAGE_LIMIT_REACHED";
+            default -> subtotal.compareTo(p.minOrderValue)<0?"MIN_ORDER_NOT_MET":null;
+        };
+        if (reason!=null) return new Eligibility(false,reason,
+                "MIN_ORDER_NOT_MET".equals(reason)?p.minOrderValue.subtract(subtotal):BigDecimal.ZERO,BigDecimal.ZERO);
         BigDecimal amount = "PERCENT".equals(p.discountType) ? subtotal.multiply(p.discountValue)
                 .divide(new BigDecimal("100"), 0, RoundingMode.DOWN) : p.discountValue;
         if (p.maxDiscountAmount != null)
             amount = amount.min(p.maxDiscountAmount);
-        return amount.min(subtotal).max(BigDecimal.ZERO);
+        return new Eligibility(true,null,BigDecimal.ZERO,amount.min(subtotal).max(BigDecimal.ZERO));
+    }
+
+    @Transactional(readOnly=true)
+    public List<AvailableVoucher> available(BigDecimal subtotal,boolean hasItems) {
+        var now=Instant.now();
+        return repository.findAvailable(now).stream().map(p -> {
+            var e=evaluate(p,subtotal,hasItems,now);
+            return new AvailableVoucher(p.id,p.code,p.name,p.discountType,p.discountValue,p.minOrderValue,
+                    p.maxDiscountAmount,p.endAt,e.eligible(),e.reasonCode(),e.missingAmount(),e.discountAmount());
+        }).sorted(java.util.Comparator.comparing(AvailableVoucher::eligible).reversed()
+                .thenComparing(AvailableVoucher::endAt).thenComparing(AvailableVoucher::id)).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public PageResponse<PromotionRow> adminList(String q,String filter,Pageable page) {
+        var now=Instant.now();
+        if(filter!=null && !filter.isBlank() && !List.of("DISABLED","UPCOMING","EXPIRED","EXHAUSTED","ACTIVE").contains(filter))
+            throw new BusinessException(400,"INVALID_STATUS","Trạng thái không hợp lệ.");
+        Specification<Promotion> spec=(root,query,cb)-> {
+            var conditions=new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+            if(q!=null && !q.isBlank()) {
+                String pattern="%"+q.trim().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+                conditions.add(cb.or(cb.like(cb.lower(root.get("code")),pattern,'!'),cb.like(cb.lower(root.get("name")),pattern,'!')));
+            }
+            if(filter!=null && !filter.isBlank()) conditions.add(switch(filter) {
+                case "DISABLED" -> cb.isFalse(root.get("active"));
+                case "UPCOMING" -> cb.and(cb.isTrue(root.get("active")),cb.greaterThan(root.get("startAt"),now));
+                case "EXPIRED" -> cb.and(cb.isTrue(root.get("active")),cb.lessThanOrEqualTo(root.get("startAt"),now),cb.lessThanOrEqualTo(root.get("endAt"),now));
+                case "EXHAUSTED" -> cb.and(cb.isTrue(root.get("active")),cb.lessThanOrEqualTo(root.get("startAt"),now),cb.greaterThan(root.get("endAt"),now),cb.ge(root.get("usedCount"),root.get("usageLimit")));
+                default -> cb.and(cb.isTrue(root.get("active")),cb.lessThanOrEqualTo(root.get("startAt"),now),cb.greaterThan(root.get("endAt"),now),cb.lt(root.get("usedCount"),root.get("usageLimit")));
+            });
+            return cb.and(conditions.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        return AdminDtos.page(repository.findAll(spec,page).map(p->row(p,now)));
+    }
+
+    @Transactional(readOnly=true)
+    public PromotionRow adminDetail(Long id) { return row(repository.findById(id).orElseThrow(this::missing),Instant.now()); }
+
+    private BusinessException missing() { return new BusinessException(404,"PROMOTION_NOT_FOUND","Không tìm thấy voucher."); }
+    private PromotionRow row(Promotion p,Instant now) { return new PromotionRow(p.id,p.code,p.name,p.discountType,p.discountValue,p.minOrderValue,p.maxDiscountAmount,p.usageLimit,p.usedCount,p.startAt,p.endAt,p.active,status(p,now)); }
+    private void validate(Instant start,Instant end,int limit,int used) {
+        if(!start.isBefore(end)) throw new BusinessException(400,"INVALID_PROMOTION_TIME","Thời gian bắt đầu phải trước thời gian kết thúc.");
+        if(limit<used) throw new BusinessException(409,"PROMOTION_USAGE_LIMIT","Giới hạn không được nhỏ hơn số lượt đã dùng.");
+    }
+
+    @Transactional
+    public PromotionRow create(PromotionCreateRequest r) {
+        validate(r.startAt(),r.endAt(),r.usageLimit(),0);
+        if(repository.findByCode(r.code()).isPresent()) throw new BusinessException(409,"PROMOTION_CODE_EXISTS","Mã voucher đã tồn tại.");
+        var p=new Promotion(); p.code=r.code(); p.discountType="PERCENT";
+        assign(p,r.name(),r.discountValue(),r.minOrderValue(),r.maxDiscountAmount(),r.usageLimit(),r.startAt(),r.endAt(),r.active());
+        return row(repository.saveAndFlush(p),Instant.now());
+    }
+
+    @Transactional
+    public PromotionRow update(Long id,PromotionUpdateRequest r) {
+        var p=repository.lockById(id).orElseThrow(this::missing);
+        if(!"PERCENT".equals(p.discountType)) throw new BusinessException(409,"LEGACY_PROMOTION","Voucher cố định chỉ được bật hoặc tắt.");
+        validate(r.startAt(),r.endAt(),r.usageLimit(),p.usedCount);
+        assign(p,r.name(),r.discountValue(),r.minOrderValue(),r.maxDiscountAmount(),r.usageLimit(),r.startAt(),r.endAt(),r.active());
+        return row(p,Instant.now());
+    }
+
+    private void assign(Promotion p,String name,BigDecimal value,BigDecimal min,BigDecimal cap,int limit,Instant start,Instant end,boolean active) {
+        p.name=name; p.discountValue=value; p.minOrderValue=min; p.maxDiscountAmount=cap;
+        p.usageLimit=limit; p.startAt=start; p.endAt=end; p.active=active;
+    }
+
+    @Transactional
+    public PromotionRow setActive(Long id,boolean active) {
+        var p=repository.lockById(id).orElseThrow(this::missing); p.active=active; return row(p,Instant.now());
     }
 }

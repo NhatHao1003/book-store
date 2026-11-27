@@ -9,6 +9,7 @@ import com.bookstore.service.OrderService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ContextConfiguration;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.jwt-secret=test-secret-with-more-than-thirty-two-bytes",
         "ADMIN_EMAIL=", "ADMIN_PASSWORD=", "app.search.semantic.enabled=false", "app.ai.chat.enabled=false",
         "app.payments.sepay.enabled=false", "app.payments.sepay.virtual-account="})
+@ContextConfiguration(initializers=com.bookstore.CommerceApiTest.TestDatabaseGuard.class)
 class AdminOrderApiTest {
     @Autowired
     OrderService service;
@@ -40,6 +42,8 @@ class AdminOrderApiTest {
 
     @Autowired
     PromotionRepository promotions;
+
+    @Autowired com.bookstore.service.PromotionService promotionService;
 
     @Autowired
     OrderStatusHistoryRepository histories;
@@ -60,7 +64,7 @@ class AdminOrderApiTest {
     @BeforeEach
     void seed() {
         var c = new Category();
-        c.name = "Order";
+        c.name = "Order " + UUID.randomUUID();
         c.slug = UUID.randomUUID().toString();
         categories.save(c);
         var b = new Book();
@@ -123,6 +127,21 @@ class AdminOrderApiTest {
         orders.saveAndFlush(order);
         assertEquals(409, assertThrows(BusinessException.class, () -> service.transition(orderId, adminId,
                 new OrderStatusRequest("PENDING", "CONFIRMED", null))).status);
+    }
+
+    @Test
+    void unpaidSepayCancellationRestoresVoucherOnceAndPaidRemainsBlocked() {
+        var order=orders.findById(orderId).orElseThrow(); order.paymentMethod="SEPAY"; orders.saveAndFlush(order);
+        service.cancelUserOrder(orderId,buyerId,"Cancel unpaid");
+        assertThrows(BusinessException.class,()->service.cancelUserOrder(orderId,buyerId,"Repeat"));
+        assertEquals(0,promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(5,books.findById(bookId).orElseThrow().stock);
+        cartService.change(buyerId,bookId,1,true);
+        long paidId=service.place(buyerId,UUID.randomUUID().toString(),new CheckoutRequest("Buyer","0901234567",
+                "buyer@test.local","123 Test Street","","COD",promo)).order().id();
+        var paid=orders.findById(paidId).orElseThrow(); paid.paymentMethod="SEPAY"; paid.paymentStatus="PAID"; orders.saveAndFlush(paid);
+        assertThrows(BusinessException.class,()->service.cancelUserOrder(paidId,buyerId,"Paid"));
+        assertEquals(1,promotions.findByCode(promo).orElseThrow().usedCount);
     }
 
     @Test
@@ -224,5 +243,60 @@ class AdminOrderApiTest {
         assertTrue(service.adminDetail(orderId).history().stream().anyMatch(h -> h.changedBy() == null));
         assertThrows(BusinessException.class,
                 () -> service.transition(orderId, adminId, new OrderStatusRequest("DELIVERED", "CANCELLED", "Hủy")));
+    }
+
+    @Test
+    void concurrentLastVoucherUseAllowsOneOrder() throws Exception {
+        var p=promotions.findByCode(promo).orElseThrow(); p.usageLimit=2; promotions.saveAndFlush(p);
+        var other=new Account(); other.fullName="Other"; other.email=UUID.randomUUID()+"@test.local";
+        other.role="CUSTOMER"; other.status="ACTIVE"; other.passwordHash="!test"; accounts.saveAndFlush(other);
+        cartService.change(buyerId,bookId,1,true); cartService.change(other.id,bookId,1,true);
+        long before=orders.count();
+        var pool=Executors.newFixedThreadPool(2); var start=new CountDownLatch(1);
+        try {
+            java.util.function.Function<Long,Callable<Boolean>> attempt=id->()-> {
+                start.await();
+                try { service.place(id,UUID.randomUUID().toString(),new CheckoutRequest("Buyer","0901234567","buyer@test.local","123 Test Street","","COD",promo)); return true; }
+                catch(BusinessException e) { assertEquals("INVALID_PROMOTION",e.code); return false; }
+            };
+            var first=pool.submit(attempt.apply(buyerId)); var second=pool.submit(attempt.apply(other.id)); start.countDown();
+            assertNotEquals(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+        assertEquals(before+1,orders.count()); assertEquals(2,promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(2,books.findById(bookId).orElseThrow().stock);
+    }
+
+    @Test
+    void failedPlacementDoesNotConsumeVoucher() {
+        var p=promotions.findByCode(promo).orElseThrow(); p.active=false; promotions.saveAndFlush(p);
+        cartService.change(buyerId,bookId,1,true); long before=orders.count();
+        assertThrows(BusinessException.class,()->service.place(buyerId,UUID.randomUUID().toString(),
+                new CheckoutRequest("Buyer","0901234567","buyer@test.local","123 Test Street","","COD",promo)));
+        assertEquals(before,orders.count()); assertEquals(1,promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(3,books.findById(bookId).orElseThrow().stock); assertEquals(1,cartService.get(buyerId).count());
+    }
+
+    @Test
+    void adminEditDuringPlacementPreservesUsedCountAndOrderSnapshot() throws Exception {
+        var p=promotions.findByCode(promo).orElseThrow(); p.discountType="PERCENT";
+        p.discountValue=BigDecimal.TEN; p.maxDiscountAmount=new BigDecimal("50000"); promotions.saveAndFlush(p);
+        var snapshot=orders.findById(orderId).orElseThrow().total;
+        cartService.change(buyerId,bookId,1,true);
+        var pool=Executors.newFixedThreadPool(2); var start=new CountDownLatch(1);
+        try {
+            long id=p.id;
+            var edit=pool.submit(()-> { start.await(); return promotionService.update(id,
+                    new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Edited",new BigDecimal("20"),BigDecimal.ZERO,new BigDecimal("50000"),10,
+                            Instant.now().minusSeconds(60),Instant.now().plusSeconds(3600),true)); });
+            var checkout=pool.submit(()-> { start.await(); return service.place(buyerId,UUID.randomUUID().toString(),
+                    new CheckoutRequest("Buyer","0901234567","buyer@test.local","123 Test Street","","COD",promo)); });
+            start.countDown(); edit.get(15,TimeUnit.SECONDS); checkout.get(15,TimeUnit.SECONDS);
+        } finally { pool.shutdownNow(); }
+        assertEquals(2,promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(snapshot,orders.findById(orderId).orElseThrow().total);
+        long id=p.id;
+        assertEquals(409,assertThrows(BusinessException.class,()->promotionService.update(id,
+                new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Edited",BigDecimal.TEN,BigDecimal.ZERO,new BigDecimal("50000"),1,
+                        p.startAt,p.endAt,true))).status);
     }
 }

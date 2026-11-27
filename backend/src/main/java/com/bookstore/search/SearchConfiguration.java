@@ -44,13 +44,18 @@ public class SearchConfiguration {
         if (apiKey.isBlank()) {
             return null;
         }
+        var document = embeddingClient(apiKey, Duration.ofSeconds(properties.timeoutSeconds()));
+        var query = embeddingClient(apiKey, Duration.ofSeconds(3));
+        return new GeminiEmbeddingModel(query, document, status, java.time.Clock.systemUTC());
+    }
+
+    private RestClient embeddingClient(String apiKey, Duration timeout) {
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         var factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(properties.timeoutSeconds()));
-        var client = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com")
+        factory.setReadTimeout(timeout);
+        return RestClient.builder().baseUrl("https://generativelanguage.googleapis.com")
                 .defaultHeader("x-goog-api-key", apiKey).requestFactory(factory).build();
-        return new GeminiEmbeddingModel(client,status);
     }
 
     @Bean

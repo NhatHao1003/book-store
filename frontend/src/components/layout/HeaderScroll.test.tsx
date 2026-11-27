@@ -7,6 +7,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import RouteScroll from '../common/RouteScroll';
+import type { Account } from '../../store/authSlice';
+const auth = vi.hoisted(() => ({ user: null as Account | null }));
 const tracking = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('../../features/tracking/trackEvent', () => ({ trackEvent: tracking.track }));
 
@@ -14,7 +16,7 @@ vi.mock('../../hooks/useCart', () => ({
   useCart: () => ({ count: 0, items: [] }),
 }));
 vi.mock('../../store/hooks', () => ({
-  useAppSelector: () => null,
+  useAppSelector: (select: (state: { auth: { user: Account | null } }) => unknown) => select({ auth }),
   useAppDispatch: () => vi.fn(),
 }));
 vi.mock('../../store/authSlice', () => ({
@@ -62,6 +64,7 @@ function page(path = '/cart') {
 }
 
 beforeEach(() => {
+  auth.user = null;
   tracking.track.mockClear();
   client = new QueryClient();
   scrollIntoView.mockClear();
@@ -96,45 +99,52 @@ afterEach(() => {
 });
 
 describe('Header search scrolling', () => {
+  it('opens account menu with direct links to each section', async () => {
+    auth.user = { id: 7, fullName: 'Người đọc sách', email: 'reader@example.test', phone: '0912345678', address: null, role: 'CUSTOMER' };
+    page('/account');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tài khoản' }));
+    expect((await screen.findByRole('link', { name: 'Thông tin cá nhân' })).getAttribute('href')).toBe('/account?tab=profile');
+    expect(screen.getByRole('link', { name: 'Đơn hàng của tôi' }).getAttribute('href')).toBe('/account?tab=orders');
+    expect(screen.getByRole('link', { name: 'Đổi mật khẩu' }).getAttribute('href')).toBe('/account?tab=password');
+  });
+  it('places favorites, cart and account in that order in the header actions', () => {
+    page();
+    const actions = screen.getByRole('group', { name: 'Tiện ích cá nhân' });
+    expect(Array.from(actions.querySelectorAll('a, button')).map(el => el.getAttribute('aria-label')))
+      .toEqual(['Yêu thích', 'Giỏ hàng: 0 cuốn sách', 'Tài khoản']);
+  });
   it('tracks only submitted non-empty searches, including repeating the same query', async () => {
     const user = userEvent.setup();
     page('/?q=Java&category=Kỹ+năng&page=2#catalog');
     expect(tracking.track).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('switch', { name: 'Tìm theo nhu cầu' }));
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(tracking.track).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
     await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
     expect(tracking.track).toHaveBeenCalledTimes(2);
     const [first, second] = tracking.track.mock.calls.map(call => call[0]);
-    expect(first).toMatchObject({ eventType: 'SEARCH_SUBMITTED', query: 'Java', searchMode: 'semantic' });
+    expect(first).toMatchObject({ eventType: 'SEARCH_SUBMITTED', query: 'Java', source: 'SEARCH' });
+    expect(first).not.toHaveProperty('searchMode');
     expect(first.eventId).not.toBe(second.eventId);
   });
-  it('submits the selected semantic mode and preserves filters without pagination or sort', async () => {
+  it('submits without a mode and preserves sorting and filters', async () => {
     const user = userEvent.setup();
     page('/?q=Java&category=Kỹ+năng&sort=price_asc&page=2#catalog');
-    const toggle = screen.getByRole('switch', { name: 'Tìm theo nhu cầu' });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    await user.click(toggle);
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(
-      screen
-        .getByRole('textbox', { name: 'Tìm kiếm sách' })
-        .getAttribute('placeholder'),
-    ).toContain('người mới bắt đầu');
-    const beforeSubmit = new URLSearchParams(
-      screen.getByLabelText('URL hiện tại').textContent ?? '',
-    );
-    expect(beforeSubmit.get('mode')).toBeNull();
-    expect(beforeSubmit.get('q')).toBe('Java');
+    expect(screen.queryByRole('switch')).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Tìm kiếm sách' }), ' mới');
+    expect(screen.getByLabelText('URL hiện tại').textContent).toContain('q=Java&');
     await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
-    const params = new URLSearchParams(
-      screen.getByLabelText('URL hiện tại').textContent ?? '',
-    );
-    expect(params.get('mode')).toBe('semantic');
-    expect(params.get('q')).toBe('Java');
+    const params = new URLSearchParams(screen.getByLabelText('URL hiện tại').textContent ?? '');
+    expect(params.has('mode')).toBe(false);
+    expect(params.get('q')).toBe('Java mới');
     expect(params.get('category')).toBe('Kỹ năng');
     expect(params.has('page')).toBe(false);
-    expect(params.has('sort')).toBe(false);
+    expect(params.get('sort')).toBe('price_asc');
+  });
+  it('does not track an empty submitted search', async () => {
+    page('/');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tìm kiếm' }));
+    expect(tracking.track).not.toHaveBeenCalled();
   });
 
   it('does not scroll when focusing or editing a search before submitting', async () => {

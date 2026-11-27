@@ -4,7 +4,7 @@ public final class TrackingDtos {
     private TrackingDtos() {
     }
 
-    // No accountId, visitorId, timestamp or orderId can be supplied by the browser.
+    // searchMode is optional legacy input; the server records new searches as hybrid.
     public record ClientEvent(String eventId, ActivityEventType eventType, Integer bookId,
                               String query, String searchMode, String source) {
     }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ visitor: vi.fn(), event: vi.fn() }));
 vi.mock('./trackingApi', () => ({ trackingApi: api }));
 beforeEach(() => { vi.resetModules(); api.visitor.mockReset(); api.event.mockReset(); });
-const event = { eventId: 'event-1', eventType: 'SEARCH_SUBMITTED', query: 'sách', searchMode: 'keyword', source: 'SEARCH' } as const;
+const event = { eventId: 'event-1', eventType: 'SEARCH_SUBMITTED', query: 'sách', source: 'SEARCH' } as const;
 describe('best effort tracking', () => {
   it('shares visitor initialization between simultaneous events and preserves supplied IDs', async () => {
     let resolve!: () => void;

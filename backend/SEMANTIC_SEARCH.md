@@ -1,4 +1,4 @@
-# Tìm kiếm ngữ nghĩa: luồng xử lý và giải thích từng file
+# Tìm kiếm hybrid và chỉ mục ngữ nghĩa
 
 Tài liệu mô tả code hiện tại: SearchIndexService xử lý chỉ mục, VectorSyncProgress giữ tiến độ, thống kê và đồng bộ toàn bộ dùng chung logic đối chiếu. Phần đầu là tổng quan; các mục đánh số phía sau giải thích từng file, phương thức, cấu trúc dữ liệu và kiểm thử. Đường dẫn `src/...` tính từ thư mục backend.
 
@@ -47,24 +47,26 @@ Lỗi provider dừng phần tạo embedding còn lại, giữ phần thành cô
 
 ## Khách tìm sách
 
-```text
-SearchController → SearchService → SemanticSearchService
-  → đếm vector trong DB
-  → VectorStore.similaritySearch(câu hỏi, topK = số vector)
-  → đọc lại sách ACTIVE, giá/kho mới nhất và bộ lọc
-  → xếp theo similarity, lấy tối đa 20 sách (chatbot: 5)
-```
+Website dùng một luồng hybrid, không công tắc/mode. q rỗng vẫn duyệt SQL và không gọi AI.
+q có nội dung lấy keyword và semantic, tối đa 100 ứng viên mỗi nhánh, gộp ID bằng RRF k=60,
+ưu tiên tên khớp chính xác khi sort=relevance rồi đọc lại sách hiện tại và phân trang.
+Keyword khớp đủ năm trường; semantic catalog JOIN bảng sách để lọc ACTIVE/giá/kho/category
+trước LIMIT. Không lấy topK bằng số vector toàn catalog trong nhánh catalog mới.
 
-Không đối chiếu hash toàn catalog trong request tìm kiếm. Bảng rỗng trả items rỗng, không chờ INDEXING sau restart. Sách INACTIVE bị lọc ngay cả khi vector chưa gỡ được. Keyword là luồng riêng, không gọi embedding hoặc tự đổi mode khi AI lỗi.
+Semantic tắt/chưa có chỉ mục/provider lỗi trả keyword với HTTP 200 DEGRADED. Không có keyword
+thì trả rỗng; không biến thành duyệt toàn catalog. Lỗi catalog/validation không bị che.
+Chat giữ semantic nội bộ, top 5 và lỗi 503 như trước; không đổi contract tool.
 
-## Giới hạn được chọn
+## Giới hạn kết quả và vận hành
 
-- Một instance backend, queue tối đa 100 việc; không broker hoặc bảng tác vụ.
-- Việc chưa chạy có thể mất khi backend dừng. Vector đã lưu còn nguyên; Admin mở Tích hợp AI để kiểm tra/đồng bộ phần lệch.
-- Kết quả AI gần nhất trong RAM, đặt lại khi restart. “Đã cấu hình” không phải phép thử kết nối Google.
-- Ghi SQL trực tiếp không phát sự kiện; sau đó dùng kiểm tra/đồng bộ thủ công.
-- topK toàn chỉ mục phù hợp catalog nhỏ hiện tại. Catalog lớn/nhiều instance cần thiết kế lại truy vấn và điều phối worker.
-- Model embedding khác cần bảng/index riêng và tạo lại vector; không trộn với vector cũ.
+Pool cuối tối đa 100; totalItems/totalPages của truy vấn có q chỉ phản ánh cửa sổ ứng viên.
+Metadata totalRelation=CANDIDATE_WINDOW, candidateLimit=100 và truncated làm rõ giới hạn.
+Browse dùng EXACT. Sort giá/tên/newest chỉ sắp trong pool khi có q; q+featured về relevance.
+
+Query embedding thành công được cache 60 giây/tối đa 256 entry; không cache giá/kho/catalog.
+Query HTTP timeout 3 giây, indexing document giữ timeout mặc định 15 giây. Không giữ connection
+DB trong lúc chờ Google; không thêm scheduler index. SQL JOIN/aggregate có thể ảnh hưởng vector
+index: cần EXPLAIN/MariaDB thật, không suy ra hiệu suất từ H2/fake hoặc chỉ từ LIMIT.
 
 ## 1. Các khái niệm và bản đồ file
 
@@ -150,7 +152,7 @@ Lấy text, tạo EmbeddingRequest một phần tử, gọi call(), lấy float[
 
 ### embed(String query)
 
-Gọi embedTexts với một text và RETRIEVAL_QUERY, lấy vector đầu tiên. Đây là đường câu hỏi.
+Đường câu hỏi dùng RETRIEVAL_QUERY và query HTTP timeout riêng; cache vector thành công theo model/dimension/q đã trim, TTL60giây/tối đa256entry. Không cache lỗi hoặc dữ liệu catalog. Document không dùng cache query.
 
 ### call(EmbeddingRequest request)
 
@@ -188,84 +190,36 @@ dimensions() trả 768. BatchResponse(List<Vector> embeddings) ánh xạ object 
 
 ## 4. SearchDtos.java
 
-Constructor private của class ngoài ngăn tạo instance không cần thiết; class gom các kiểu request/response.
+SearchRequest gồm q (trim/tối đa500), categoryId dương, minPrice/maxPrice không âm, inStock,
+sort, page và size; không còn mode. Giá min<=max, page>=0, size1..48 được validate trước AI.
+q có nội dung mặc định relevance; browse giữ SQL/featured. Param mode từ client cũ không quyết định nguồn.
 
-### SearchRequest
-
-| Trường | Mặc định/validation | Ý nghĩa |
-| --- | --- | --- |
-| mode | keyword | keyword hoặc semantic |
-| q | Rỗng, tối đa 500 | Nội dung tìm kiếm |
-| categoryId | Tùy chọn, dương | Lọc thể loại |
-| minPrice/maxPrice | Tùy chọn, không âm | Khoảng giá |
-| inStock | false | Chỉ còn hàng nếu true |
-| sort | newest | Sort keyword |
-| page/size | 0/15 | Phân trang keyword |
-
-Getter/setter thông thường đọc/gán trường tương ứng để Spring bind query parameters. Riêng setQ chuyển null thành rỗng và trim hai đầu. filters() tạo BookFilters từ bốn trường lọc, tránh truyền cả request xuống tầng tìm kiếm.
-
-@Valid ở controller kích hoạt @Size/@Positive/@DecimalMin. Điều kiện kết hợp như minPrice <= maxPrice được kiểm tra bằng code.
-
-### BookFilters.validate()
-
-Category < 1, giá âm hoặc minPrice > maxPrice gây BusinessException 400 INVALID_FILTER. Null ở trường tùy chọn nghĩa là không áp dụng điều kiện.
-
-### Compact constructor SemanticQuery(q, filters, limit)
-
-Chuẩn hóa q; yêu cầu không rỗng, tối đa 500 ký tự, limit trong [1, 20], filters khác null. Sai gây INVALID_QUERY; sau đó filters.validate() có thể gây INVALID_FILTER. Constructor bảo vệ cả caller Java như chatbot, không chỉ request HTTP.
-
-### Các record response
-
-SearchMetadata gồm mode/status/message. CatalogResponse gồm items/page/size/totalItems/totalPages/search. SemanticResponse chỉ items/limit/search, không có tổng trang. Record tự cung cấp constructor/accessor.
+CatalogResponse luôn items/page/size/totalItems/totalPages/search. SearchMetadata gồm
+status/message/effectiveSort/totalRelation/candidateLimit/truncated; không có mode.
+BookFilters dùng chung cho keyword/vector/final read. SemanticQuery(q,filters,limit1..20)
+và SemanticResponse(items,limit,search) còn dùng nội bộ chat, không là response thứ hai của catalog.
 
 ## 5. SearchController.java và SearchService.java
 
-### SearchController(search), list(request)
+Controller chỉ gọi SearchService.search(request). q rỗng đi SQL browse; q có nội dung gọi
+KeywordCandidateRepository và SemanticSearchService.candidates, tối đa101 để phát hiện cắt,
+chỉ dùng100 mỗi nguồn. HybridRanker loại trùng, pin exact title và RRF; sau đó final read qua
+bộ lọc sống, chọn pool100, sort và cắt trang. Cùng điểm có ID tie-break; catalog thay đổi giữa
+request có thể làm thay đổi trang, không cam kết snapshot lâu dài.
 
-Constructor nhận SearchService. list() xử lý GET /api/books với @Valid @ModelAttribute; switch keyword → searchKeyword, semantic → searchByNeed; khác gây 400 INVALID_MODE. Trả Object vì hai mode dùng hai response. Không trực tiếp gọi Google hoặc fallback ngầm.
-
-### SearchService(books, mapper, semantic)
-
-Constructor injection repository, mapper và semantic service.
-
-### searchKeyword(request)
-
-Transaction chỉ đọc. Validate filters, page >= 0, size trong [1, 48]; sai phân trang gây INVALID_PAGE. Sort được ánh xạ:
-
-| Giá trị | Thứ tự thực tế |
-| --- | --- |
-| price_asc | Giá tăng, ID tăng |
-| price_desc | Giá giảm, ID tăng |
-| title_asc | Tên tăng, ID tăng |
-| newest/featured/relevance | ID giảm |
-
-Ba tên cuối hiện cùng cách sort, relevance không tính similarity. Giá trị khác gây INVALID_SORT. Gọi repository.findAll(BookSpecification.filtered(filters, q), PageRequest), map DTO, trả CatalogResponse. q trống vẫn lấy catalog SQL, metadata EMPTY_QUERY; còn lại READY. Không gọi embedding.
-
-### searchByNeed(request)
-
-Tạo SemanticQuery(q, filters, 20), gọi semantic.search. Limit 20 cố định tại đây; page/size/sort không điều khiển semantic.
+KeywordCandidateRepository xếp exact title/prefix/title contains/author/category/publisher/description,
+escape LIKE và bind tham số; không thêm từ đồng nghĩa cứng. HybridRanker là hàm thuần,
+không cộng cosine với điểm SQL và không trình bày RRF thành phần trăm tin cậy.
 
 ## 6. SemanticSearchService.java
 
-### Constructor
+candidates dành catalog mới: disabled/no-index không gọi embedding; query vector rồi
+VectorCandidateRepository lọc bằng bảng books trước LIMIT và trả ID theo cosine.
+Không dùng metadata price/stock/category vì chỉ mục không lưu/cập nhật những trường đó.
+Nhánh semantic không sẵn sàng được đánh dấu để catalog fallback; đọc catalog chính vẫn báo lỗi thật.
 
-Lấy store tùy chọn bằng ObjectProvider, giữ dependency và tạo TransactionTemplate chỉ đọc. Transaction đọc catalog chỉ mở sau lời gọi vector/API, không giữ xuyên suốt thời gian chờ Google.
-
-### search(query)
-
-1. Cờ tắt/store null: ném 503 SEMANTIC_DISABLED.
-2. index.countVectors(): bằng 0 trả rỗng; có thì similaritySearch(q, topK=count, threshold=minSimilarity).
-3. Duyệt documents: chỉ nhận bookId kiểu Number, score khác null, hữu hạn và đạt ngưỡng. Trùng bookId thì scores.merge(..., Math::max) giữ điểm cao nhất. Không có score hợp lệ trả rỗng.
-4. Trong transaction đọc, tìm ID ứng viên kết hợp BookSpecification.filtered(filters, null). Keyword null vì câu hỏi đã xử lý qua vector, không ép LIKE nguyên câu trong SQL.
-5. Đọc ACTIVE/giá/kho hiện tại; sort score giảm dần, bằng điểm ID tăng; sau đó limit và tạo response.
-
-TopK toàn chỉ mục tránh mất sách phù hợp vì lấy giới hạn trước khi lọc. Ví dụ 25 ứng viên, 10 quá ngân sách: lọc trước rồi lấy tối đa 20 trong 15 còn lại. Chi phí cách này tăng theo catalog.
-
-Chỉ phần count/similarity nằm trong catch đổi lỗi thành SEMANTIC_UNAVAILABLE. Lỗi đọc catalog về sau không bị gán thành lỗi Google. Không đối chiếu hash trong request tìm kiếm.
-
-### response(items, limit), unavailable(status, message)
-
-response tạo mode semantic/status READY và thông báo giới hạn; rỗng cũng READY, không xác nhận toàn chỉ mục khớp. unavailable tạo BusinessException 503 với mã `SEMANTIC_` + status, caller dùng DISABLED hoặc UNAVAILABLE.
+search(SemanticQuery) giữ đường nội bộ chat hiện có: vector store, lọc sách sống, similarity order,
+limit5/20 và lỗi SEMANTIC_DISABLED/SEMANTIC_UNAVAILABLE503. Không đổi tool schema.
 
 ## 7. SearchIndexService.java: mọi phương thức
 
@@ -290,7 +244,7 @@ Gán dependency, tạo readOnly TransactionTemplate, lấy store bằng getIfAva
 
 ### 7.3. countVectors()
 
-SELECT COUNT(*) từ VECTOR_TABLE, yêu cầu kết quả khác null rồi trả int. SemanticSearchService dùng làm topK. Không tự kiểm tra enabled hoặc bắt lỗi DB.
+SELECT COUNT(*) từ VECTOR_TABLE, yêu cầu kết quả khác null rồi trả int. Nhánh chat dùng làm topK; catalog hybrid chỉ kiểm tra chỉ mục rỗng trước embedding và lấy số ứng viên có giới hạn. Không tự kiểm tra enabled hoặc bắt lỗi DB.
 
 ### 7.4. enabled()
 
@@ -477,7 +431,7 @@ Sửa giá/kho/ảnh/cờ không đổi hash; sửa mô tả nhưng text sau chu
 
 ## 10. Repository và mapper
 
-BookRepository.findByStatusOrderByIdAsc dùng EntityGraph category/author/publisher; index gọi ACTIVE/unpaged. findById override kèm EntityGraph để tạo đủ text/hash. findAll(specification), bản pageable kế thừa Spring Data dùng cho hai mode. lockById/decreaseStock phục vụ kho; index không dùng khóa đó xuyên suốt gọi Google.
+BookRepository.findByStatusOrderByIdAsc dùng EntityGraph category/author/publisher; index gọi ACTIVE/unpaged. findById override kèm EntityGraph để tạo đủ text/hash. findAll(specification) dùng cho browse và đọc lại các ID hybrid; phần predicate không fetch được dùng cho truy vấn ranking ID. lockById/decreaseStock phục vụ kho; index không dùng khóa đó xuyên suốt gọi Google.
 
 BookSpecification.filtered(filters, keyword) fetch quan hệ khi lấy entity, bỏ fetch với count kiểu Long; luôn yêu cầu ACTIVE; thêm category/khoảng giá/stock > 0 nếu cần. Keyword có thì LIKE title/author/publisher/category/description, escape gạch chéo ngược, phần trăm, gạch dưới. Điều kiện chính AND, nhóm trường keyword OR. Semantic truyền keyword=null.
 
@@ -525,72 +479,24 @@ app:
 
 Bật cờ, cấp key, chuẩn bị bảng trước đồng bộ. Model chat là nhóm cấu hình khác; embedding hiện cố định bằng MODEL. Đổi model/quy tắc text cần cân nhắc tạo lại chỉ mục, không trộn vector không tương thích.
 
-## 14. Frontend: từng file và hàm liên quan
+## 14. Frontend
 
-Đường dẫn dưới đây tính từ frontend/src.
+Header bỏ công tắc/state mode, dùng placeholder cho tên/tác giả hoặc mô tả nhu cầu; submit
+chỉ đưa q/filter/sort/page vào URL/request, giữ scroll và thứ tự Yêu thích/Giỏ hàng/Tài khoản.
+HomePage/searchApi/useSearch dùng một CatalogResponse, mặc định relevance khi có q,
+featured khi browse, và bỏ mode từ URL cũ bằng replace mà không mất bộ lọc khác.
+Không có nút chuyển keyword khi AI lỗi: backend đã trả DEGRADED và UI hiển thị thông báo ngắn.
+Tổng của pool được gọi là “Hiển thị N sách phù hợp”; sort/page áp trong pool và reset page khi đổi q/filter.
+Tracking client không gửi searchMode; server tự ghi hybrid, analytics vẫn giữ nhãn lịch sử.
 
-| File/hàm | Thực hiện |
-| --- | --- |
-| features/search/searchTypes.ts | SearchMode/SearchParams/Metadata và hai response; chỉ type |
-| searchApi.searchParams(params) | Semantic bỏ sort/page; keyword thêm sort/page/size=15; giữ q và filters |
-| searchApi.searchBooks(params, signal) | Axios GET /books, truyền params/AbortSignal, trả data |
-| useSearch.useSearch(params) | Query key ['books', request], retry=false, signal tới API, map items qua asBook |
-| pages/public/HomePage.tsx | Đọc URL, đổi tên category thành ID, gọi useBooks hook catalog; ẩn sort/phân trang semantic |
-| HomePage.selectCategory(value) | Đổi category trong URL, bỏ page cũ |
-| CatalogFilters.readFilters(params) | Đọc category/giá/kho; helper price chỉ nhận số hữu hạn, thiếu/sai thành null |
-| CatalogFilters component | Giữ drawer/draft, đếm nhóm lọc, kiểm tra khoảng giá ngược |
-| CatalogFilters.apply(filters) | Sao chép URL, bỏ page, thêm/xóa lọc; giữ q/mode; gọi onChange |
-| admin/adminApi.getAiOverview | GET /admin/ai |
-| adminApi.getVectorSyncState | GET /admin/ai/vector-sync |
-| adminApi.startVectorSync | POST /admin/ai/vector-sync |
-| admin/adminTypes.ts | LastOperation/AiFeature/VectorInspection/SyncState/AiOverview phản ánh payload backend |
-| AiPage.isBusy(state) | QUEUED/RUNNING hoặc queuedBooks > 0 |
-| AiPage component | Query overview/state, chỉ polling mỗi giây khi busy |
+## 15. API và ví dụ
 
-Effect busy→rảnh của AiPage invalidate overview; mutation thành công cập nhật cache state và đọc overview nếu đã xong; lỗi mutation đọc lại state. canSync yêu cầu cấu hình đủ, đọc được vector, không busy/đang submit và có lệch/lỗi. Cập nhật thông tin chỉ đọc; Đồng bộ lại mới tạo tác vụ ghi.
-
-Callback bộ lọc chỉ chỉnh draft/URL, không tự gọi AI. Backend vẫn validate độc lập. Khi semantic lỗi, UI cho người dùng chủ động đổi keyword và giữ lọc, không fallback âm thầm.
-
-## 15. API, mã lỗi và ví dụ
-
-```text
-GET /api/books?mode=keyword&q=Java&page=0&size=15
-GET /api/books?mode=semantic&q=Java&maxPrice=200000&inStock=true
-GET /api/admin/ai
-POST /api/admin/ai/vector-sync
-GET /api/admin/ai/vector-sync
-```
-
-Nội dung q có dấu/khoảng trắng cần được URL-encode bởi client. Ví dụ semantic rỗng:
-
-```json
-{
-  "items": [],
-  "limit": 20,
-  "search": {
-    "mode": "semantic",
-    "status": "READY",
-    "message": "Hiển thị tối đa 20 sách phù hợp nhất với nhu cầu."
-  }
-}
-```
-
-| Mã | Nơi tạo/ý nghĩa |
-| --- | --- |
-| INVALID_MODE | Controller: mode sai |
-| INVALID_QUERY | SemanticQuery: q/limit/filters null sai |
-| INVALID_FILTER | BookFilters: category/giá/khoảng giá sai |
-| INVALID_PAGE/INVALID_SORT | Keyword tham số sai |
-| SEMANTIC_DISABLED | Tắt hoặc thiếu store |
-| SEMANTIC_UNAVAILABLE | Count/similarity lỗi |
-| VECTOR_SYNC_RUNNING | Có manual chưa kết thúc |
-| VECTOR_QUEUE_FULL | Không nhận được tác vụ |
-| VECTOR_SYNC_FAILED | Worker gặp RuntimeException |
-| VECTOR_CONTENT_CHANGED | Phát hiện sách đổi sau thao tác vector; worker thường ghi state tổng quát |
-| VECTOR_DATA_UNAVAILABLE | Không đọc/đối chiếu được dữ liệu |
-| EMBEDDING_UNAVAILABLE | Adapter ghi nhận lỗi embedding |
-
-Annotation validation có thể trả lỗi trước khi vào service qua cơ chế lỗi HTTP chung; không phải mọi input sai đều dùng mã tùy biến trên.
+GET /api/books?q=học+Java&categoryId=3&inStock=true&sort=relevance&page=0&size=15
+không có mode. q trống vẫn cùng shape response nhưng browse toàn catalog và không gọi AI.
+READY nghĩa là nhánh semantic chạy được, không phải khẳng định chất lượng; DEGRADED là
+keyword-only khi nhánh semantic không sẵn sàng. EMPTY_QUERY là browse.
+Validation400; lỗi DB catalog5xx; lỗi semantic catalog không làm HTTP503 nhưng chat nội bộ vẫn503.
+Không tự hiểu ngân sách trong câu thành minPrice/maxPrice; dùng bộ lọc có cấu trúc cho điều kiện số.
 
 ## 16. Test: file và phương thức kiểm tra
 
@@ -631,9 +537,15 @@ vectorStoreUsesDocumentBatchAndQueryPaths kiểm tra đường Spring AI; docume
 
 disabledDoesNotRequireKeyModelOrVectorTable; acceptsKeyFromApplicationPropertiesWithoutCallingProviderOrDatabase; enabledWithoutKeyStillStartsWithoutVectorTable bảo vệ khởi động và không gọi provider/DB khi tạo bean.
 
-### search/SemanticSearchApiTest.java
+### search/SemanticSearchApiTest.java và SearchServiceFailureTest.java
 
-seed chuẩn bị dữ liệu. keywordUsesSqlPaginationAndNeverCallsAiEvenWhenEmpty kiểm tra SQL/phân trang; keywordSearchesAuthorPublisherCategoryAndDescription kiểm tra các trường. semanticHasNoPaginationAndFiltersBeforeLimit kiểm tra lọc trước limit; semanticKeepsScoreOrderAndReadsCurrentCatalogAfterApi kiểm tra score/catalog mới; errorsNeverSilentlyReturnKeywordResults kiểm tra không fallback; validatesModesQueryAndFilters kiểm tra validation; semanticReturnsAtMostTwentyBooksWithoutCountingPages và emptySemanticResultStaysSemantic kiểm tra giới hạn/response rỗng.
+SemanticSearchApiTest kiểm tra catalog mới: hai nguồn hợp nhất, pin tên, không mode, giới hạn100, bộ lọc sống sau gọi semantic, không transaction bọc HTTP, sort/page và fallback. SearchServiceFailureTest tiêm lỗi keyword/final catalog read để xác nhận không biến lỗi database chính thành kết quả rỗng thành công.
+
+HybridRankerTest/KeywordCandidateRepositoryTest kiểm tra RRF/duplicate/tie/pin, đủ năm trường và escape LIKE. SemanticCandidatesTest/VectorCandidateRepositoryTest kiểm tra tình trạng nhánh semantic và SQL lọc trước limit. ChatSemanticRegressionTest giữ top5/20 và lỗi503. QueryEmbeddingTimeoutTest gọi máy chủ HTTP cục bộ bị treo để kiểm tra transport timeout khoảng3giây; GeminiEmbeddingModelTest kiểm tra TTL/cap/clone/cache lỗi và hai client query/document.
+
+HybridSearchEvaluationTest đọc30 tình huống ranking giả lập trong search/hybrid-queries.json, chia20 calibration/10holdout và kiểm tra Recall@10/NDCG@10. Những con số này chỉ kiểm tra fusion trên input cố định, không chứng minh chất lượng Gemini hoặc P95 API thực tế.
+
+VectorCandidateMariaDbTest chỉ bật với HYBRID_VECTOR_TEST_DB_URL trỏ ecobook_test trên localhost/127.0.0.1 và HYBRID_VECTOR_TEST_DB_USER/PASSWORD. Test dùng bảng tạm cùng connection, có hơn120 vector không đạt filter trước các sách hợp lệ, metadata lỗi/trùng và sửa giá/kho; in EXPLAIN của query. Fixture không có ANN index nên không phải phép đo dùng index production; cần thử riêng trên schema/dataset test tương đương thực tế.
 
 ### search/MariaDbVectorIntegrationTest.java
 
@@ -643,7 +555,7 @@ persistsAndSearchesVectorsInDedicatedDatabase dùng MariaDB thật/model mock, t
 
 rollbackDoesNotDeliverBookChangeButCommitDoes kiểm tra event/transaction; priceStockAndCoverOnlyDoNotPublishEmbeddingWork kiểm tra trường ngoài text; readingInfoUsesConfiguredModelWithoutExposingSecrets kiểm tra overview; lightweightStatusDoesNotInspectCatalogAndSyncReturns202 kiểm tra polling/202.
 
-Frontend có features/search/useSearch.test.tsx, pages/public/HomePage.test.tsx, features/admin/AiPage.test.tsx kiểm tra request/query, lọc/chuyển mode và Admin.
+Frontend có HeaderScroll.test.tsx, features/search/useSearch.test.tsx, pages/public/HomePage.test.tsx, AnalyticsPage.test.tsx kiểm tra không có switch/mode trong request, URL cũ, filter/sort/page, fallback và nhãn hybrid/lịch sử. Các test Admin/giỏ/checkout/tài khoản vẫn chạy hồi quy.
 
 Chạy từ backend, cần Java 21 và Maven/dependency đầy đủ:
 
@@ -655,8 +567,8 @@ Test mock không chứng minh key thật hoặc schema production sẵn sàng; t
 
 ## 17. Lưu ý khi học và vận hành
 
-Snapshot/metadata không đọc nguyên tử; đồng bộ và lưu sách khác transaction nên có khoảng thời gian vector cũ. Đọc lại catalog bảo vệ ACTIVE/giá/kho, không bảo đảm vector luôn mới ngay lập tức. inspect/manual nạp toàn snapshot và search lấy topK toàn chỉ mục nên cần xem lại khi dữ liệu lớn.
+Snapshot/metadata không đọc nguyên tử; đồng bộ và lưu sách khác transaction nên có khoảng thời gian vector cũ. Đọc lại catalog bảo vệ ACTIVE/giá/kho, không bảo đảm vector luôn mới ngay lập tức. inspect/manual và nhánh chat vẫn có thao tác toàn chỉ mục; catalog hybrid có giới hạn ứng viên nhưng SQL JOIN/aggregate vẫn cần đo trên MariaDB và kiểm tra EXPLAIN khi dữ liệu lớn.
 
 SyncState/LastOperation không phải audit log hay bằng chứng toàn catalog khớp. Sự kiện SQL/quan hệ ngoài đường publish cần manual. Giới hạn một instance/queue RAM/không retry vẫn áp dụng như phần tổng quan.
 
-Theo một bookId để hiểu cập nhật: BookService.update → BookChanged → onBookChanged → processBook → synchronizeBook. Để hiểu tìm kiếm: SearchController.list → searchByNeed → SemanticSearchService.search, lần lượt xem count/documents/scores/bộ lọc/sort/limit.
+Theo một bookId để hiểu cập nhật: BookService.update → BookChanged → onBookChanged → processBook → synchronizeBook. Catalog: SearchController.list → SearchService.search → KeywordCandidateRepository + SemanticSearchService.candidates → HybridRanker → đọc lại/sort/page. Chat vẫn đi SemanticSearchService.search.

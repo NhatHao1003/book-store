@@ -120,6 +120,46 @@ class TrackingApiTest {
     }
 
     @Test
+    void searchSubmissionWithoutModeAndLegacyPayloadsAreRecordedAsHybrid() throws Exception {
+        for (String legacy : List.of("", ",\"searchMode\":\"keyword\"", ",\"searchMode\":\"semantic\"", ",\"searchMode\":\"hybrid\"")) {
+            mvc.perform(post("/api/tracking/events").header("X-Requested-With", "XMLHttpRequest")
+                            .contentType("application/json").content("{\"eventId\":\"" + UUID.randomUUID()
+                                    + "\",\"eventType\":\"SEARCH_SUBMITTED\",\"query\":\"  học lập trình  \",\"source\":\"SEARCH\"" + legacy + "}"))
+                    .andExpect(status().isNoContent());
+        }
+        assertEquals(4, events.count());
+        assertTrue(events.findAll().stream().allMatch(e -> "hybrid".equals(e.searchMode) && "học lập trình".equals(e.query)));
+    }
+
+    @Test
+    void hybridSearchTrackingStillRejectsMalformedEvents() throws Exception {
+        for (String extra : List.of(",\"query\":\" \"", ",\"query\":\"Java\",\"searchMode\":\"unknown\"",
+                ",\"query\":\"Java\",\"bookId\":1", ",\"query\":\"Java\",\"source\":\"ADMIN\"")) {
+            mvc.perform(post("/api/tracking/events").header("X-Requested-With", "XMLHttpRequest")
+                            .contentType("application/json").content("{\"eventId\":\"" + UUID.randomUUID()
+                                    + "\",\"eventType\":\"SEARCH_SUBMITTED\"" + extra + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        assertEquals(0, events.count());
+    }
+
+    @Test
+    void analyticsPreservesHistoricalModesAndIncludesHybrid() throws Exception {
+        String visitor = UUID.randomUUID().toString();
+        for (String mode : List.of("keyword", "semantic", "hybrid")) {
+            var search = event(ActivityEventType.SEARCH_SUBMITTED, visitor, "2026-11-12T04:00:00Z");
+            search.searchMode = mode;
+            events.saveAndFlush(search);
+        }
+        mvc.perform(get("/api/admin/analytics?from=2026-11-12&to=2026-11-12").with(role("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.searches").value(3))
+                .andExpect(jsonPath("$.topQueries.length()").value(3))
+                .andExpect(jsonPath("$.topQueries[?(@.searchMode == 'hybrid')].total").value(1))
+                .andExpect(jsonPath("$.topQueries[?(@.searchMode == 'keyword')].total").value(1))
+                .andExpect(jsonPath("$.topQueries[?(@.searchMode == 'semantic')].total").value(1));
+    }
+
+    @Test
     void aggregatesUseLocalDateBoundariesFillZerosAndEnforceRoles() throws Exception {
         var a = UUID.randomUUID().toString();
         var b = UUID.randomUUID().toString();
