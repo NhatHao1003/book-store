@@ -66,6 +66,9 @@ public class Order {
     @Column(name = "paid_at")
     public Instant paidAt;
 
+    @Column(name = "completed_at")
+    public Instant completedAt;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
     @OrderBy("id")
     public List<OrderItem> items = new ArrayList<>();

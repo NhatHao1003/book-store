@@ -27,6 +27,8 @@ it('shows admin navigation and preserves route guard', () => {
   expect(screen.getByRole('link', { name: /Tích hợp AI/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Thể loại' }).getAttribute('href')).toBe('/admin/categories');
   expect(screen.getByRole('link', { name: 'Khuyến mãi' }).getAttribute('href')).toBe('/admin/promotions');
+  expect(screen.getByRole('link', { name: 'Thống kê cửa hàng' }).getAttribute('href')).toBe('/admin/statistics');
+  expect(screen.getByRole('link', { name: 'Thống kê hành vi' }).getAttribute('href')).toBe('/admin/analytics');
   expect(screen.getByText('Nội dung sách')).toBeTruthy(); view.unmount();
   state.auth.user.role = 'CUSTOMER';
   render(<MemoryRouter><AdminRoute><AdminLayout /></AdminRoute></MemoryRouter>);

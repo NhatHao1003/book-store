@@ -14,4 +14,7 @@ public class Author {
     public Integer id;
 
     public String name;
+
+    @Column(nullable = false, unique = true, length = 255)
+    public String slug = "author-" + UUID.randomUUID();
 }

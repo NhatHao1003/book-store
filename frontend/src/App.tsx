@@ -25,6 +25,7 @@ import PromotionsPage from './features/admin/PromotionsPage';
 import AccountsPage from './features/admin/AccountsPage';
 import OrdersPage from './features/admin/OrdersPage';
 import AiPage from './features/admin/AiPage';
+import StoreStatisticsPage from './features/admin/StoreStatisticsPage';
 
 function StorefrontLayout() {
   return <><Header /><CartStatus /><div id="main-content"><Outlet /></div><Footer /><ChatWidget /></>;
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="orders" element={<OrdersPage />} />
             <Route path="ai" element={<AiPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
+            <Route path="statistics" element={<StoreStatisticsPage />} />
             <Route path="reviews" element={<AdminReviewsPage />} />
           </Route>
           <Route element={<StorefrontLayout />}>

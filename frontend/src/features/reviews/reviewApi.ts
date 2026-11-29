@@ -11,7 +11,7 @@ export const reviewApi = {
   update: async (bookId: number, input: ReviewInput) => (await axiosClient.put<MyReview>(`/books/${bookId}/reviews/me`, input)).data,
   remove: async (bookId: number) => { await axiosClient.delete(`/books/${bookId}/reviews/me`); },
   queue: async (status: string, page: number, signal?: AbortSignal) =>
-    (await axiosClient.get<AdminReviewPage>('/admin/reviews', { params: { status: status || undefined, page, size: 10 }, signal })).data,
+    (await axiosClient.get<AdminReviewPage>('/admin/reviews', { params: { status: status || undefined, page, size: 15 }, signal })).data,
   moderate: async (id: number, status: string, reason: string, version: number) => {
     await axiosClient.put(`/admin/reviews/${id}/moderation`, { status, reason, version });
   },

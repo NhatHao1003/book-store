@@ -14,7 +14,11 @@
 
 ## Sách và tài khoản
 
-Chọn tác giả/NXB/thể loại từ dữ liệu có sẵn. Ảnh bìa dùng URL HTTP(S), không upload. Giá bán >0, giá bìa >= giá bán, kho nguyên không âm. Sửa sách cần version; lỗi 409 yêu cầu tải lại trước khi sửa tiếp để không ghi đè tồn kho.
+Ô **Tác giả** cho tìm trong danh sách (có thể gõ không dấu) hoặc chọn **Thêm tác giả “…”** khi chưa có tên chính xác. Thêm thành công tự chọn ID backend trả về, cập nhật danh sách và giữ dữ liệu sách đang nhập. Nếu lỗi, giữ tên để thử lại; lúc đang thêm tác giả chưa thể lưu/đóng form. NXB/thể loại vẫn chọn từ dữ liệu có sẵn.
+
+`POST /api/admin/authors` nhận `{ "name": "Tên tác giả" }`, trả `{ "id": ..., "name": ... }` với HTTP 200 cho tác giả mới hoặc đã tồn tại. Chỉ ADMIN được gọi. Tên được chuẩn hóa Unicode NFC/khoảng trắng, so sánh không phân biệt hoa thường, giữ dấu; tối đa 255 ký tự sau chuẩn hóa. Slug duy nhất vốn có trong bảng `authors` ngăn hai request tạo cùng tên; dữ liệu/ID tác giả cũ giữ nguyên. Không cần migration mới. Tên trùng hoàn toàn được dùng lại; hai người cùng tên không được phân biệt qua form này vì chưa có luồng thông tin tác giả riêng.
+
+Ảnh bìa dùng URL HTTP(S), không upload. Giá bán >0, giá bìa >= giá bán, kho nguyên không âm. Sửa sách cần version; lỗi 409 yêu cầu tải lại trước khi sửa tiếp để không ghi đè tồn kho.
 
 Ngừng bán đặt INACTIVE, giữ dữ liệu và đơn cũ. Kích hoạt lại tạo yêu cầu vector. Khóa tài khoản đặt BLOCKED và thu hồi token; mở khóa yêu cầu đăng nhập phiên mới. Không quản lý vai trò hoặc khóa ADMIN qua UI.
 

@@ -117,6 +117,15 @@ Nếu import trong source đúng nhưng javap của target/classes/SearchService
 ### Khôi phục phạm vi tìm kiếm theo yêu cầu mới
 
 Cả keyword và nội dung embedding dùng đủ tên sách, tên tác giả, thể loại, nhà xuất bản và mô tả. Keyword là điều kiện OR trên năm trường, kết hợp AND với bộ lọc ACTIVE/giá/kho/thể loại đang chọn. Ngưỡng mặc định YAML là 0.45; không thêm ánh xạ từ khóa hoặc tự chuyển mode. Khi thay payload embedding hoặc ghi SQL trực tiếp, Admin dùng `/admin/ai` để kiểm tra/đồng bộ theo hash. Không reset database. Chưa đo lại chất lượng Gemini của payload đầy đủ trong lần này.
+## Thống kê cửa hàng
+
+Admin mở `/admin/statistics`, API `GET /api/admin/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&top=5`.
+Trước khi chạy backend mới trên database đã có V8/V9, chạy migration
+`src/main/resources/db/migration/V10__store_statistics.sql` để thêm ngày hoàn tất và index.
+Không chạy lại bootstrap trên database đang dùng. Xem [cách tính và nâng cấp](../docs/STORE_STATISTICS.md).
+
+Trang `/admin/analytics` vẫn là thống kê hành vi, không dùng làm nguồn doanh thu.
+
 ## User tracking
 
 Hướng dẫn cài migration, bật tính năng, đọc code và demo: [USER_TRACKING_GUIDE.md](../USER_TRACKING_GUIDE.md).

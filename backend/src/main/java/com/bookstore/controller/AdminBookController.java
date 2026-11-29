@@ -4,6 +4,7 @@ import com.bookstore.dto.AdminDtos;
 import com.bookstore.dto.AdminDtos.*;
 import com.bookstore.dto.ApiDtos.PageResponse;
 import com.bookstore.service.BookService;
+import com.bookstore.service.AuthorService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,9 +15,11 @@ import java.net.URI;
 public class AdminBookController {
 
     private final BookService books;
+    private final AuthorService authors;
 
-    public AdminBookController(BookService books) {
+    public AdminBookController(BookService books, AuthorService authors) {
         this.books = books;
+        this.authors = authors;
     }
 
     @GetMapping("/books")
@@ -32,6 +35,11 @@ public class AdminBookController {
     @GetMapping("/catalog-options")
     public CatalogOptions options() {
         return books.catalogOptions();
+    }
+
+    @PostMapping("/authors")
+    public Option createAuthor(@Valid @RequestBody AuthorCreateRequest request) {
+        return authors.findOrCreate(request);
     }
 
     @PostMapping("/books")

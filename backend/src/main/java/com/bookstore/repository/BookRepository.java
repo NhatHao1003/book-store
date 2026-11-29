@@ -28,6 +28,10 @@ public interface BookRepository extends JpaRepository<Book, Integer>, JpaSpecifi
     @EntityGraph(attributePaths = {"category", "author", "publisher"})
     Optional<Book> findById(Integer id);
 
+    @Override
+    @EntityGraph(attributePaths = {"category", "author", "publisher"})
+    List<Book> findAllById(Iterable<Integer> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Book b where b.id=:id")
     Optional<Book> lockById(Integer id);

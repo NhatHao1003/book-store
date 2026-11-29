@@ -49,7 +49,7 @@ app:
     chat:
       enabled: ${AI_CHAT_ENABLED:false}
       api-key: ${AI_CHAT_API_KEY:${GEMINI_API_KEY:}}
-      model: ${AI_CHAT_MODEL:gemini-3.8-flash}
+      model: ${AI_CHAT_MODEL:gemini-3.5-flash-lite}
       memory-window: ${AI_CHAT_MEMORY_WINDOW:10}
       timeout-seconds: ${AI_CHAT_TIMEOUT_SECONDS:15}
       rate-limit-per-10min: ${AI_CHAT_RATE_LIMIT:20}
