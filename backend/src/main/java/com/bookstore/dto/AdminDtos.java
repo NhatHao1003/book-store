@@ -16,6 +16,13 @@ import java.io.IOException;
 public final class AdminDtos {
     private AdminDtos() {}
 
+    public record AuthorCreateRequest(@NotBlank @Size(max=255) String name) {
+        public AuthorCreateRequest {
+            name = name == null ? null : java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFC)
+                    .replaceAll("(?U)\\s+", " ").strip();
+        }
+    }
+
     public record CategoryWriteRequest(@NotBlank @Size(max=150) String name,
             @NotBlank @Size(max=150) @Pattern(regexp="^[a-z0-9]+(?:-[a-z0-9]+)*$") String slug) {
         public CategoryWriteRequest { name=name==null?null:name.trim(); slug=slug==null?null:slug.trim(); }

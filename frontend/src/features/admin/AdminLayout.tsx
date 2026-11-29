@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Users,
@@ -23,13 +23,17 @@ const links = [
   { to: '/admin/accounts', label: 'Tài khoản', icon: Users },
   { to: '/admin/orders', label: 'Đơn hàng', icon: Package },
   { to: '/admin/ai', label: 'Tích hợp AI', icon: Plug },
-  { to: '/admin/analytics', label: 'Thống kê', icon: ChartNoAxesCombined },
+  { to: '/admin/statistics', label: 'Thống kê cửa hàng', icon: ChartNoAxesCombined },
+  { to: '/admin/analytics', label: 'Thống kê hành vi', icon: ChartNoAxesCombined },
   { to: '/admin/reviews', label: 'Đánh giá sách', icon: BookOpen },
 ];
 export default function AdminLayout() {
   const user = useAppSelector((s) => s.auth.user);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const route = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (route.current) route.current.scrollTop = 0; }, [pathname]);
   const client = useQueryClient();
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
@@ -111,7 +115,7 @@ export default function AdminLayout() {
               {error}
             </p>
           )}
-          <Outlet />
+          <div className="admin-route" ref={route} role="region" aria-label="Nội dung quản trị" tabIndex={0}><Outlet /></div>
         </main>
       </div>
     </div>

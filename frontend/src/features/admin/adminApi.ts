@@ -1,10 +1,11 @@
 import { axiosClient } from '../../api/axiosClient';
 import type { CategoryRow, CategoryWriteRequest, PromotionRow, PromotionCreateRequest, PromotionUpdateRequest } from './adminTypes';
-import type { AccountRow, AiOverview, BookDetail, BookWriteRequest, CatalogOptions, ListParams, OrderDetail, OrderRow, OrderStatus, Page, SyncState } from './adminTypes';
+import type { AccountRow, AiOverview, BookDetail, BookWriteRequest, CatalogOptions, ListParams, Option, OrderDetail, OrderRow, OrderStatus, Page, SyncState } from './adminTypes';
 
 export async function getAdminBooks(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<BookDetail>>('/admin/books', { params, signal })).data; }
 export async function getAdminBook(id: number) { return (await axiosClient.get<BookDetail>(`/admin/books/${id}`)).data; }
 export async function getCatalogOptions() { return (await axiosClient.get<CatalogOptions>('/admin/catalog-options')).data; }
+export async function createAdminAuthor(name: string) { return (await axiosClient.post<Option>('/admin/authors', { name })).data; }
 export async function saveAdminBook(id: number | null, body: BookWriteRequest) {
   return id === null ? (await axiosClient.post<BookDetail>('/admin/books', body)).data : (await axiosClient.put<BookDetail>(`/admin/books/${id}`, body)).data;
 }

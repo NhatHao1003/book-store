@@ -34,7 +34,7 @@ export function useAdminFilters() {
   }
   const parsedPage = Number(params.get('page') ?? 0);
   const categoryId = Number(params.get('categoryId'));
-  const filters: ListParams = { page: Number.isSafeInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0, size: 20,
+  const filters: ListParams = { page: Number.isSafeInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0, size: 15,
     q: q || undefined, status: params.get('status') || undefined, categoryId: categoryId > 0 ? categoryId : undefined,
     from: params.get('from') || undefined, to: params.get('to') || undefined };
   return { filters, draft, setDraft, setFilter };

@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({ getAdminPromotions: vi.fn(), getAdminPromotion: 
 vi.mock('./adminApi', () => api);
 const promotion: PromotionRow = { id: 8, code: 'READ10', name: 'Đọc mỗi ngày', discountType: 'PERCENT', discountValue: 10, minOrderValue: 200000, maxDiscountAmount: 50000, usageLimit: 100, usedCount: 9, startAt: '2026-12-01T02:00:00Z', endAt: '2026-12-31T02:00:00Z', active: true, status: 'UPCOMING' };
 let client: QueryClient;
-beforeEach(() => { vi.resetAllMocks(); const getStyle = window.getComputedStyle; vi.spyOn(window, 'getComputedStyle').mockImplementation(element => getStyle(element)); api.getAdminPromotions.mockResolvedValue({ items: [promotion], page: 0, size: 20, totalItems: 1, totalPages: 1 }); api.getAdminPromotion.mockResolvedValue(promotion); api.createAdminPromotion.mockResolvedValue(promotion); api.updateAdminPromotion.mockResolvedValue(promotion); api.setPromotionStatus.mockResolvedValue(promotion); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); });
+beforeEach(() => { vi.resetAllMocks(); const getStyle = window.getComputedStyle; vi.spyOn(window, 'getComputedStyle').mockImplementation(element => getStyle(element)); api.getAdminPromotions.mockResolvedValue({ items: [promotion], page: 0, size: 15, totalItems: 1, totalPages: 1 }); api.getAdminPromotion.mockResolvedValue(promotion); api.createAdminPromotion.mockResolvedValue(promotion); api.updateAdminPromotion.mockResolvedValue(promotion); api.setPromotionStatus.mockResolvedValue(promotion); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); });
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); });
 function page() { render(<QueryClientProvider client={client}><MemoryRouter><PromotionsPage /></MemoryRouter></QueryClientProvider>); }
 function fill(label: string, value: string) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
@@ -50,7 +50,7 @@ it('edits conditions without sending code or usedCount and keeps the form on fai
 
 it('shows fixed legacy vouchers as money with read-only conditions and a separate status API', async () => {
   const fixed = { ...promotion, code: 'ECO50K', discountType: 'FIXED', discountValue: 50000, minOrderValue: 10000, maxDiscountAmount: null };
-  api.getAdminPromotions.mockResolvedValue({ items: [fixed], page: 0, size: 20, totalItems: 1, totalPages: 1 }); api.getAdminPromotion.mockResolvedValue(fixed);
+  api.getAdminPromotions.mockResolvedValue({ items: [fixed], page: 0, size: 15, totalItems: 1, totalPages: 1 }); api.getAdminPromotion.mockResolvedValue(fixed);
   page(); await screen.findByText('ECO50K');
   expect(screen.queryByText('50000%')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Tắt ECO50K' }));

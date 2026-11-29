@@ -262,13 +262,19 @@ public class OrderService {
             }
         }
         order.status = request.targetStatus();
-        if ("DELIVERED".equals(order.status) && "COD".equals(order.paymentMethod))
-            order.paymentStatus = "PAID";
+        var changedAt = Instant.now();
+        if ("DELIVERED".equals(order.status)) {
+            order.completedAt = changedAt;
+            if ("COD".equals(order.paymentMethod)) {
+                order.paymentStatus = "PAID";
+                order.paidAt = changedAt;
+            }
+        }
         var history = new OrderStatusHistory();
         history.orderId = id;
         history.status = order.status;
         history.changedBy = adminId;
-        history.changedAt = Instant.now();
+        history.changedAt = changedAt;
         history.note = cancel ? reason : null;
         histories.saveAndFlush(history);
         return adminResponse(order);

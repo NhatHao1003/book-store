@@ -178,6 +178,21 @@ class AdminOrderApiTest {
     }
 
     @Test
+    void sepayCompletionKeepsOriginalCollectionTime() {
+        var order = orders.findById(orderId).orElseThrow();
+        order.paymentMethod = "SEPAY";
+        order.paymentStatus = "PAID";
+        order.paidAt = Instant.parse("2026-11-01T10:00:00Z");
+        orders.saveAndFlush(order);
+        service.transition(orderId, adminId, new OrderStatusRequest("PENDING", "CONFIRMED", null));
+        service.transition(orderId, adminId, new OrderStatusRequest("CONFIRMED", "SHIPPING", null));
+        service.transition(orderId, adminId, new OrderStatusRequest("SHIPPING", "DELIVERED", null));
+        var completed = orders.findById(orderId).orElseThrow();
+        assertNotNull(completed.completedAt);
+        assertEquals(order.paidAt, completed.paidAt);
+    }
+
+    @Test
     void deliveredOrderCannotBeChangedAndCodIsPaid() {
         assertThrows(BusinessException.class,
                 () -> service.transition(orderId, adminId, new OrderStatusRequest("PENDING", "DELIVERED", null)));
@@ -185,6 +200,14 @@ class AdminOrderApiTest {
         service.transition(orderId, adminId, new OrderStatusRequest("CONFIRMED", "SHIPPING", null));
         var done = service.transition(orderId, adminId, new OrderStatusRequest("SHIPPING", "DELIVERED", null));
         assertEquals("PAID", done.order().paymentStatus());
+        var saved = orders.findById(orderId).orElseThrow();
+        assertNotNull(saved.completedAt);
+        assertEquals(saved.completedAt, saved.paidAt);
+        var delivery = histories.findByOrderIdOrderByChangedAtAscIdAsc(orderId).stream()
+                .filter(h -> "DELIVERED".equals(h.status)).findFirst().orElseThrow();
+        assertEquals(delivery.changedAt, saved.completedAt);
+        service.transition(orderId, adminId, new OrderStatusRequest("SHIPPING", "DELIVERED", null));
+        assertEquals(saved.completedAt, orders.findById(orderId).orElseThrow().completedAt);
         assertThrows(BusinessException.class, () -> service.transition(orderId, adminId,
                 new OrderStatusRequest("DELIVERED", "CANCELLED", "Không được")));
     }

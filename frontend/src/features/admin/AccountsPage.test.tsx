@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({ getAdminAccounts: vi.fn(), setAccountStatus: vi.
 vi.mock('./adminApi', () => api);
 afterEach(cleanup);
 it('requires confirmation before locking a customer and never offers role changes', async () => {
-  api.getAdminAccounts.mockResolvedValue({ items: [{ id: 7, fullName: 'Khách hàng mẫu', email: 'customer@example.test', phone: '0901234567', status: 'ACTIVE' }], page: 0, size: 20, totalPages: 1, totalItems: 1 });
+  api.getAdminAccounts.mockResolvedValue({ items: [{ id: 7, fullName: 'Khách hàng mẫu', email: 'customer@example.test', phone: '0901234567', status: 'ACTIVE' }], page: 0, size: 15, totalPages: 1, totalItems: 1 });
   api.setAccountStatus.mockResolvedValue({});
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter><AccountsPage /></MemoryRouter></QueryClientProvider>);

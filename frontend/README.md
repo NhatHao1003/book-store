@@ -8,6 +8,10 @@ ADMIN vào `/admin` hoặc chọn **Quản trị cửa hàng** sau đăng nhập
 
 Các bảng tìm/lọc/phân trang phía server, tham số nằm trong URL. Sách dùng version để chống ghi đè; tài khoản chỉ khóa/mở khóa; đơn COD đi theo trạng thái hợp lệ và lưu lịch sử. Trang AI chỉ đọc thông tin, không sửa model/key, có **Đồng bộ lại/Thử lại** khi vector thiếu/cũ/dư. Chỉ đọc tiến độ định kỳ khi đang chạy, không gọi Gemini lúc mở trang.
 
+Trong form thêm/sửa sách, ô **Tác giả** hỗ trợ tìm kiếm và **Thêm tác giả “Tên vừa nhập”**. Backend dùng lại tác giả đã có hoặc tạo mới; giao diện tự chọn kết quả và giữ dữ liệu sách. Nếu thêm lỗi, tên vẫn còn để thử lại; đang thêm tác giả thì chặn lưu/đóng form. NXB vẫn chọn từ danh sách có sẵn.
+
+Khung Admin giữ header và menu độc lập với vùng nội dung cuộn. Các trang Sách, Thể loại, Tài khoản, Đơn hàng, Khuyến mãi và Kiểm duyệt giữ công cụ phía trên, phân trang phía dưới; chỉ vùng danh sách cuộn và mỗi trang tối đa 15 bản ghi. Tiêu đề cột đứng yên trong bảng; đổi trang/bộ lọc đưa danh sách về đầu. Trên màn hình nhỏ, menu chuyển thành thanh ngang, công cụ giới hạn nửa chiều cao vùng nội dung và có thể cuộn nếu cần. Bảng ngày trong thống kê và sách trong chi tiết đơn cũng chia 15 dòng/trang; phân trang này không thay tổng tiền đơn hoặc dữ liệu biểu đồ.
+
 Xem [hướng dẫn sử dụng và SQL](../backend/ADMIN_GUIDE.md) và [luồng ngữ nghĩa đơn giản](../backend/SEMANTIC_SEARCH.md). Không có scheduler hoặc startup full scan cho vector. Backend luôn kiểm tra ADMIN; frontend guard không thay thế phân quyền.
 
 ## Ant Design và Tailwind CSS

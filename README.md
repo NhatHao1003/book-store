@@ -1,5 +1,9 @@
 # EcoBook — Tracking, sách nổi bật và đánh giá sách
 
+Thống kê cửa hàng đã có tại `/admin/statistics` (Admin), gồm doanh thu, top sách, thanh toán và tình trạng đơn.
+Database đang dùng cần migration V10 sau V8/V9 trước khi chạy backend mới.
+Xem [hướng dẫn thống kê cửa hàng](docs/STORE_STATISTICS.md) để biết cách nâng cấp và quy tắc tính theo ngày hoàn tất/thanh toán.
+
 Hướng dẫn bàn giao nhánh `tracking`, cập nhật ngày 24/11/2026. Tài liệu này mô tả chức năng mới, cách chạy trên máy khác và chính xác các migration/dữ liệu mẫu cần nạp.
 
 ## 1. Những phần đã bổ sung

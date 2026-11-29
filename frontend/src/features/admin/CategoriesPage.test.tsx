@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({ getAdminCategories: vi.fn(), saveAdminCategory: 
 vi.mock('./adminApi', () => api);
 const category = { id: 7, name: 'Điện ảnh', slug: 'dien-anh', bookCount: 3 };
 let client: QueryClient;
-beforeEach(() => { vi.resetAllMocks(); const getStyle = window.getComputedStyle; vi.spyOn(window, 'getComputedStyle').mockImplementation(element => getStyle(element)); api.getAdminCategories.mockResolvedValue({ items: [category], page: 0, size: 20, totalItems: 1, totalPages: 1 }); api.saveAdminCategory.mockResolvedValue(category); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); });
+beforeEach(() => { vi.resetAllMocks(); const getStyle = window.getComputedStyle; vi.spyOn(window, 'getComputedStyle').mockImplementation(element => getStyle(element)); api.getAdminCategories.mockResolvedValue({ items: [category], page: 0, size: 15, totalItems: 1, totalPages: 1 }); api.saveAdminCategory.mockResolvedValue(category); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); });
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); });
 function page(path = '/admin/categories') { render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><CategoriesPage /></MemoryRouter></QueryClientProvider>); }
 
@@ -50,7 +50,7 @@ it('requires delete confirmation and keeps the linked row visible on conflict', 
 });
 
 it('returns to the previous page after deleting the final row', async () => {
-  api.getAdminCategories.mockImplementation(async ({ page }: { page: number }) => ({ items: page === 1 ? [category] : [], page, size: 20, totalItems: 21, totalPages: 2 }));
+  api.getAdminCategories.mockImplementation(async ({ page }: { page: number }) => ({ items: page === 1 ? [category] : [], page, size: 15, totalItems: 16, totalPages: 2 }));
   api.deleteAdminCategory.mockResolvedValue(undefined);
   page('/admin/categories?page=1');
   fireEvent.click(await screen.findByRole('button', { name: 'Xóa Điện ảnh' }));
