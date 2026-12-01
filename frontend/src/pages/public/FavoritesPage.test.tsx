@@ -7,8 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FavoritesPage from './FavoritesPage';
 
 const get = vi.hoisted(() => vi.fn());
+const auth = vi.hoisted(() => ({ token: 'token', user: { id: 1, role: 'CUSTOMER' } }));
 vi.mock('../../api/axiosClient', () => ({ axiosClient: { get }, apiError: (error: Error) => error.message }));
-vi.mock('../../store/hooks', () => ({ useAppSelector: () => undefined }));
+vi.mock('../../store/hooks', () => ({ useAppSelector: (select: (state: unknown) => unknown) => select({ auth }) }));
 vi.mock('../../hooks/useCart', () => ({ useCart: () => ({ items: [], add: vi.fn(), busy: false }) }));
 const book = { id: 7, title: 'Sách đã lưu', author: 'Tác giả', category: 'Văn học', price: 100, originalPrice: 120, stock: 5, rating: 4, reviewCount: 1 };
 let client: QueryClient;
@@ -25,7 +26,7 @@ it('offers the catalog when no books are saved', () => {
 });
 
 it('loads current book data and removes the last favorite', async () => {
-  localStorage.setItem('ecobook-favorites:guest', '[7]');
+  localStorage.setItem('ecobook-favorites:1', '[7]');
   get.mockResolvedValue({ data: book });
   page();
   expect(await screen.findByRole('link', { name: 'Sách đã lưu' })).toBeTruthy();
@@ -35,7 +36,7 @@ it('loads current book data and removes the last favorite', async () => {
 });
 
 it('keeps a failed favorite available for retry', async () => {
-  localStorage.setItem('ecobook-favorites:guest', '[7]');
+  localStorage.setItem('ecobook-favorites:1', '[7]');
   get.mockRejectedValueOnce(new Error('Không thể tải sách')).mockResolvedValue({ data: book });
   page();
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Không thể tải sách');
