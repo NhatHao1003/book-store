@@ -1,6 +1,7 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,9 +18,13 @@ public class Book {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    @NotBlank
+    @Size(max = 500)
     @Column(length = 500)
     private String title;
 
+    @NotBlank
+    @Size(max = 500)
     @Column(length = 500)
     private String slug;
 
@@ -35,21 +40,29 @@ public class Book {
     @JoinColumn(name = "publisher_id")
     private Publisher publisher;
 
+    @NotNull
+    @DecimalMin("0.00")
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
 
+    @DecimalMin("0.00")
     @Column(name = "original_price", precision = 12, scale = 2)
     private BigDecimal originalPrice;
 
+    @Min(0)
     @Column(name = "stock_quantity")
     private int stock;
 
+    @Min(0)
     @Column(name = "sold_quantity")
     private int soldQuantity;
 
+    @DecimalMin("0.00")
+    @DecimalMax("5.00")
     @Column(name = "rating_average", precision = 3, scale = 2)
     private BigDecimal rating;
 
+    @Min(0)
     @Column(name = "review_count", nullable = false)
     private int reviewCount;
 
@@ -65,6 +78,8 @@ public class Book {
     @Column(name = "is_new_release")
     private boolean newRelease;
 
+    @NotBlank
+    @Size(max = 32)
     @Column(length = 32)
     private String status;
 

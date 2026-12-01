@@ -1,6 +1,9 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,9 +20,12 @@ public class Cart {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotNull
+    @Positive
     @Column(name = "account_id", nullable = false, unique = true)
     private Long accountId;
 
+    @Size(max = 50)
     @Column(name = "promotion_code", length = 50)
     private String promotionCode;
 

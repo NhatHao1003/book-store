@@ -1,6 +1,7 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,21 +18,31 @@ public class OrderItem {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "order_id")
     private Order order;
 
+    @NotNull
+    @Positive
     @Column(name = "book_id")
     private Integer bookId;
 
+    @NotBlank
+    @Size(max = 500)
     @Column(name = "book_title", length = 500)
     private String bookTitle;
 
+    @NotNull
+    @DecimalMin("0.00")
     @Column(name = "unit_price", precision = 15, scale = 2)
     private BigDecimal unitPrice;
 
+    @Min(1)
     private int quantity;
 
+    @NotNull
+    @DecimalMin("0.00")
     @Column(name = "line_total", precision = 15, scale = 2)
     private BigDecimal lineTotal;
 }
