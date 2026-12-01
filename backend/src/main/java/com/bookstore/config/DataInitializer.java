@@ -37,12 +37,12 @@ public class DataInitializer implements CommandLineRunner {
         if (accounts.existsByEmail(normalized))
             return;
         var account = new Account();
-        account.email = normalized;
-        account.fullName = "Quản trị EcoBook";
-        account.phone = "0900000000";
-        account.passwordHash = passwords.encode(password);
-        account.role = "ADMIN";
-        account.status = "ACTIVE";
+        account.setEmail(normalized);
+        account.setFullName("Quản trị EcoBook");
+        account.setPhone("0900000000");
+        account.setPasswordHash(passwords.encode(password));
+        account.setRole("ADMIN");
+        account.setStatus("ACTIVE");
         accounts.save(account);
     }
 }

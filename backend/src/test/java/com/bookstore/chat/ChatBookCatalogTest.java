@@ -27,33 +27,33 @@ class ChatBookCatalogTest {
     @Test
     void batchLookupForChatCardsKeepsCatalogNamesAndBooksWithoutOptionalRelations() {
         var author = new Author();
-        author.name = "Nguyễn Nhật Ánh";
+        author.setName("Nguyễn Nhật Ánh");
         em.persist(author);
         var publisher = new Publisher();
-        publisher.name = "NXB Trẻ";
+        publisher.setName("NXB Trẻ");
         em.persist(publisher);
         var category = new Category();
-        category.name = "Văn học";
-        category.slug = "van-hoc";
+        category.setName("Văn học");
+        category.setSlug("van-hoc");
         em.persist(category);
 
         var book = new Book();
-        book.title = "Sách có tác giả";
-        book.author = author;
-        book.publisher = publisher;
-        book.category = category;
-        book.status = "ACTIVE";
-        book.stock = 5;
+        book.setTitle("Sách có tác giả");
+        book.setAuthor(author);
+        book.setPublisher(publisher);
+        book.setCategory(category);
+        book.setStatus("ACTIVE");
+        book.setStock(5);
         em.persist(book);
         var noAuthor = new Book();
-        noAuthor.title = "Sách chưa có tác giả";
-        noAuthor.category = category;
-        noAuthor.status = "ACTIVE";
-        noAuthor.stock = 2;
+        noAuthor.setTitle("Sách chưa có tác giả");
+        noAuthor.setCategory(category);
+        noAuthor.setStatus("ACTIVE");
+        noAuthor.setStock(2);
         em.persist(noAuthor);
-        Integer bookId = book.id;
-        Integer noAuthorId = noAuthor.id;
-        Integer categoryId = category.id;
+        Integer bookId = book.getId();
+        Integer noAuthorId = noAuthor.getId();
+        Integer categoryId = category.getId();
         em.flush();
         // Match ChatService's fresh verification read, not already-loaded seed entities.
         em.clear();

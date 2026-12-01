@@ -60,15 +60,15 @@ class CategoryIndexListenerTest {
         category=category("Source");activeId=book(category,"ACTIVE");inactiveId=book(category,"INACTIVE");book(category("Other"),"ACTIVE");
     }
     Category category(String prefix) {
-        var c=new Category();c.name=prefix+UUID.randomUUID();c.slug="category-"+UUID.randomUUID();return categories.saveAndFlush(c);
+        var c=new Category();c.setName(prefix+UUID.randomUUID());c.setSlug("category-"+UUID.randomUUID());return categories.saveAndFlush(c);
     }
     int book(Category c,String status) {
-        var b=new Book();b.title="Index fixture";b.category=c;b.price=BigDecimal.TEN;b.originalPrice=BigDecimal.TEN;
-        b.status=status;b.stock=1;return books.saveAndFlush(b).id;
+        var b=new Book();b.setTitle("Index fixture");b.setCategory(c);b.setPrice(BigDecimal.TEN);b.setOriginalPrice(BigDecimal.TEN);
+        b.setStatus(status);b.setStock(1);return books.saveAndFlush(b).getId();
     }
     @Test void committedRenameQueuesAffectedBooksOnly() {
         new TransactionTemplate(manager).executeWithoutResult(tx->{
-            service.update(category.id,new CategoryWriteRequest("Renamed "+UUID.randomUUID(),category.slug));
+            service.update(category.getId(),new CategoryWriteRequest("Renamed "+UUID.randomUUID(),category.getSlug()));
             assertTrue(fixture.tasks.isEmpty());assertTrue(fixture.committedIds.isEmpty());
         });
         assertEquals(Set.of(activeId,inactiveId),new HashSet<>(fixture.committedIds));
@@ -76,18 +76,18 @@ class CategoryIndexListenerTest {
     }
     @Test void rollbackAndSlugOnlyNeverQueueIndexWork() {
         new TransactionTemplate(manager).executeWithoutResult(tx->{
-            service.update(category.id,new CategoryWriteRequest("Rolled back "+UUID.randomUUID(),category.slug));tx.setRollbackOnly();
+            service.update(category.getId(),new CategoryWriteRequest("Rolled back "+UUID.randomUUID(),category.getSlug()));tx.setRollbackOnly();
         });
-        assertEquals(category.name,categories.findById(category.id).orElseThrow().name);
-        service.update(category.id,new CategoryWriteRequest(category.name,"changed-"+UUID.randomUUID()));
+        assertEquals(category.getName(),categories.findById(category.getId()).orElseThrow().getName());
+        service.update(category.getId(),new CategoryWriteRequest(category.getName(),"changed-"+UUID.randomUUID()));
         assertTrue(fixture.tasks.isEmpty());assertTrue(fixture.committedIds.isEmpty());
     }
     @Test void failedEmbeddingKeepsCommittedNameAndReportsExistingRetryState() {
         doThrow(new IllegalStateException("fake provider unavailable")).when(fixture.store).add(anyList());
         String name="Saved "+UUID.randomUUID();
-        assertDoesNotThrow(()->service.update(category.id,new CategoryWriteRequest(name,category.slug)));
+        assertDoesNotThrow(()->service.update(category.getId(),new CategoryWriteRequest(name,category.getSlug())));
         while(!fixture.tasks.isEmpty()) fixture.tasks.remove().run();
-        assertEquals(name,categories.findById(category.id).orElseThrow().name);
+        assertEquals(name,categories.findById(category.getId()).orElseThrow().getName());
         assertEquals("ERROR",index.syncState().status());
         assertEquals("VECTOR_SYNC_FAILED",index.syncState().errorCode());
         verify(fixture.store).add(anyList());

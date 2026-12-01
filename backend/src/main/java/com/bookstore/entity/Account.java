@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,31 +10,33 @@ import java.util.*;
 
 @Entity
 @Table(name = "accounts")
+@Getter
+@Setter
 public class Account {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @Column(name = "full_name", length = 150)
-    public String fullName;
+    private String fullName;
 
     @Column(unique = true)
-    public String email;
+    private String email;
 
-    public String phone;
+    private String phone;
 
     @Column(length = 1000)
-    public String address;
+    private String address;
 
     @Column(name = "password_hash")
-    public String passwordHash;
+    private String passwordHash;
 
     @Column(length = 32)
-    public String role;
+    private String role;
 
     @Column(length = 32)
-    public String status;
+    private String status;
 
     @Column(name = "token_version")
-    public long tokenVersion;
+    private long tokenVersion;
 }

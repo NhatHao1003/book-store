@@ -54,11 +54,11 @@ class RecommendationApiTest {
     @BeforeEach
     void seed() {
         preferred = new Category();
-        preferred.name = "Recommendation " + UUID.randomUUID();
-        preferred.slug = UUID.randomUUID().toString();
+        preferred.setName("Recommendation " + UUID.randomUUID());
+        preferred.setSlug(UUID.randomUUID().toString());
         categories.save(preferred);
         var author = new Author();
-        author.name = "Author " + UUID.randomUUID();
+        author.setName("Author " + UUID.randomUUID());
         authors.save(author);
         candidate = saveBook(preferred, author, "Candidate");
         accountId = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
@@ -66,40 +66,40 @@ class RecommendationApiTest {
 
     private Book saveBook(Category category, Author author, String title) {
         var book = new Book();
-        book.title = title;
-        book.category = category;
-        book.author = author;
-        book.price = BigDecimal.TEN;
-        book.originalPrice = BigDecimal.TEN;
-        book.stock = 2;
-        book.rating = BigDecimal.valueOf(4);
-        book.coverUrl = "";
-        book.description = "";
-        book.status = "ACTIVE";
+        book.setTitle(title);
+        book.setCategory(category);
+        book.setAuthor(author);
+        book.setPrice(BigDecimal.TEN);
+        book.setOriginalPrice(BigDecimal.TEN);
+        book.setStock(2);
+        book.setRating(BigDecimal.valueOf(4));
+        book.setCoverUrl("");
+        book.setDescription("");
+        book.setStatus("ACTIVE");
         return books.save(book);
     }
 
     private ActivityEvent event(Integer bookId, ActivityEventType type, Instant createdAt) {
         var event = new ActivityEvent();
-        event.eventId = UUID.randomUUID().toString();
-        event.eventType = type;
-        event.visitorId = UUID.randomUUID().toString();
-        event.accountId = accountId;
-        event.bookId = bookId;
-        event.createdAt = createdAt;
+        event.setEventId(UUID.randomUUID().toString());
+        event.setEventType(type);
+        event.setVisitorId(UUID.randomUUID().toString());
+        event.setAccountId(accountId);
+        event.setBookId(bookId);
+        event.setCreatedAt(createdAt);
         return event;
     }
 
     private Category category(String label) {
         var category = new Category();
-        category.name = label + " " + UUID.randomUUID();
-        category.slug = UUID.randomUUID().toString();
+        category.setName(label + " " + UUID.randomUUID());
+        category.setSlug(UUID.randomUUID().toString());
         return categories.save(category);
     }
 
     private Author author(String label) {
         var author = new Author();
-        author.name = label + " " + UUID.randomUUID();
+        author.setName(label + " " + UUID.randomUUID());
         return authors.save(author);
     }
 
@@ -108,14 +108,14 @@ class RecommendationApiTest {
         Instant start = Instant.parse("2026-11-01T00:00:00Z");
         Instant end = Instant.parse("2026-12-01T00:00:00Z");
         events.saveAllAndFlush(List.of(
-                event(candidate.id, ActivityEventType.BOOK_VIEW, start),
-                event(candidate.id, ActivityEventType.CART_ADD, end.minusSeconds(1)),
-                event(candidate.id, ActivityEventType.BOOK_VIEW, end)));
+                event(candidate.getId(), ActivityEventType.BOOK_VIEW, start),
+                event(candidate.getId(), ActivityEventType.CART_ADD, end.minusSeconds(1)),
+                event(candidate.getId(), ActivityEventType.BOOK_VIEW, end)));
 
         var interests = events.recentBookInterests(accountId, start, end);
 
         assertEquals(1, interests.size());
-        assertEquals(candidate.id, interests.getFirst().getBookId());
+        assertEquals(candidate.getId(), interests.getFirst().getBookId());
         assertEquals(3, interests.getFirst().getWeight());
     }
 
@@ -139,14 +139,14 @@ class RecommendationApiTest {
     @Test
     void preferenceMatchingPersonalizesWithoutApplyingCatalogFilters() throws Exception {
         mvc.perform(get("/api/recommendations")
-                        .param("preferredCategoryIds", preferred.id.toString())
+                        .param("preferredCategoryIds", preferred.getId().toString())
                         .param("q", "unmatched")
                         .param("minPrice", "999999")
                         .param("inStock", "false")
                         .param("page", "99"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mode").value("PERSONALIZED"))
-                .andExpect(jsonPath("$.items[0].book.id").value(candidate.id))
+                .andExpect(jsonPath("$.items[0].book.id").value(candidate.getId()))
                 .andExpect(jsonPath("$.items[0].reason").value("Phù hợp với thể loại bạn yêu thích"));
     }
 
@@ -170,27 +170,27 @@ class RecommendationApiTest {
         var book106 = saveBook(categoryA, authorY, "Book 106");
         Instant now = Instant.now();
         events.saveAllAndFlush(List.of(
-                event(source1.id, ActivityEventType.BOOK_VIEW, now.minusSeconds(30)),
-                event(source2.id, ActivityEventType.CART_ADD, now.minusSeconds(20)),
-                event(source3.id, ActivityEventType.BOOK_VIEW, now.minusSeconds(10))));
+                event(source1.getId(), ActivityEventType.BOOK_VIEW, now.minusSeconds(30)),
+                event(source2.getId(), ActivityEventType.CART_ADD, now.minusSeconds(20)),
+                event(source3.getId(), ActivityEventType.BOOK_VIEW, now.minusSeconds(10))));
 
         mvc.perform(get("/api/recommendations")
                         .with(authentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                                 accountId, null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CUSTOMER")))))
-                        .param("preferredCategoryIds", categoryB.id.toString()))
+                        .param("preferredCategoryIds", categoryB.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mode").value("PERSONALIZED"))
-                .andExpect(jsonPath("$.items[0].book.id").value(book102.id))
-                .andExpect(jsonPath("$.items[1].book.id").value(book105.id))
-                .andExpect(jsonPath("$.items[2].book.id").value(book106.id))
-                .andExpect(jsonPath("$.items[3].book.id").value(book101.id))
-                .andExpect(jsonPath("$.items[4].book.id").value(book103.id));
+                .andExpect(jsonPath("$.items[0].book.id").value(book102.getId()))
+                .andExpect(jsonPath("$.items[1].book.id").value(book105.getId()))
+                .andExpect(jsonPath("$.items[2].book.id").value(book106.getId()))
+                .andExpect(jsonPath("$.items[3].book.id").value(book101.getId()))
+                .andExpect(jsonPath("$.items[4].book.id").value(book103.getId()));
     }
 
     @Test
     void onlyTheAuthenticatedAccountsRecentEventsPersonalizeItsResults() throws Exception {
-        var source = saveBook(preferred, candidate.author, "Private source");
-        events.saveAndFlush(event(source.id, ActivityEventType.BOOK_VIEW, Instant.now()));
+        var source = saveBook(preferred, candidate.getAuthor(), "Private source");
+        events.saveAndFlush(event(source.getId(), ActivityEventType.BOOK_VIEW, Instant.now()));
         long otherAccountId = accountId == Long.MAX_VALUE ? accountId - 1 : accountId + 1;
 
         mvc.perform(get("/api/recommendations").with(authentication(
@@ -203,7 +203,7 @@ class RecommendationApiTest {
                                 accountId, null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CUSTOMER"))))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mode").value("PERSONALIZED"))
-                .andExpect(jsonPath("$.items[0].book.id").value(candidate.id))
-                .andExpect(content().string(not(containsString("\"id\":" + source.id + ","))));
+                .andExpect(jsonPath("$.items[0].book.id").value(candidate.getId()))
+                .andExpect(content().string(not(containsString("\"id\":" + source.getId() + ","))));
     }
 }

@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,22 +10,24 @@ import java.util.*;
 
 @Entity
 @Table(name = "order_status_history")
+@Getter
+@Setter
 public class OrderStatusHistory {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @Column(name = "order_id")
-    public Long orderId;
+    private Long orderId;
 
     @Column(length = 32)
-    public String status;
+    private String status;
 
     @Column(name = "changed_by")
-    public Long changedBy;
+    private Long changedBy;
 
     @Column(name = "changed_at")
-    public Instant changedAt;
+    private Instant changedAt;
 
-    public String note;
+    private String note;
 }

@@ -35,12 +35,12 @@ public class AdminAccountService {
     public AccountRow setStatus(Long id,String status) {
         if(!Set.of("ACTIVE","BLOCKED").contains(status)) throw new BusinessException(400,"INVALID_STATUS","Trạng thái không hợp lệ.");
         var account=accounts.lockById(id).orElseThrow(()->new BusinessException(404,"ACCOUNT_NOT_FOUND","Không tìm thấy tài khoản."));
-        if(!"CUSTOMER".equals(account.role)) throw new BusinessException(403,"FORBIDDEN","Chỉ quản lý tài khoản khách hàng.");
-        if(!status.equals(account.status)) {
-            if("BLOCKED".equals(status)) account.tokenVersion++;
-            account.status=status;
+        if(!"CUSTOMER".equals(account.getRole())) throw new BusinessException(403,"FORBIDDEN","Chỉ quản lý tài khoản khách hàng.");
+        if(!status.equals(account.getStatus())) {
+            if("BLOCKED".equals(status)) account.setTokenVersion(account.getTokenVersion() + 1);
+            account.setStatus(status);
         }
         return row(account);
     }
-    private AccountRow row(Account a) { return new AccountRow(a.id,a.fullName,a.email,a.phone,a.address,a.status); }
+    private AccountRow row(Account a) { return new AccountRow(a.getId(),a.getFullName(),a.getEmail(),a.getPhone(),a.getAddress(),a.getStatus()); }
 }

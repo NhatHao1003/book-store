@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,68 +10,70 @@ import java.util.*;
 
 @Entity
 @Table(name = "orders", uniqueConstraints = @UniqueConstraint(columnNames = {"account_id", "request_key"}))
+@Getter
+@Setter
 public class Order {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @Column(unique = true, length = 40)
-    public String code;
+    private String code;
 
     @Column(name = "account_id")
-    public Long accountId;
+    private Long accountId;
 
     @Column(name = "request_key", length = 80)
-    public String requestKey;
+    private String requestKey;
 
     @Column(name = "receiver_name", length = 150)
-    public String receiverName;
+    private String receiverName;
 
     @Column(name = "receiver_phone")
-    public String receiverPhone;
+    private String receiverPhone;
 
-    public String email;
+    private String email;
 
     @Column(name = "shipping_address", length = 1000)
-    public String shippingAddress;
+    private String shippingAddress;
 
     @Column(length = 500)
-    public String note;
+    private String note;
 
     @Column(precision = 15, scale = 2)
-    public BigDecimal subtotal;
+    private BigDecimal subtotal;
 
     @Column(name = "discount_amount", precision = 15, scale = 2)
-    public BigDecimal discountAmount;
+    private BigDecimal discountAmount;
 
     @Column(name = "shipping_fee", precision = 15, scale = 2)
-    public BigDecimal shippingFee;
+    private BigDecimal shippingFee;
 
     @Column(precision = 15, scale = 2)
-    public BigDecimal total;
+    private BigDecimal total;
 
     @Column(name = "promotion_code", length = 50)
-    public String promotionCode;
+    private String promotionCode;
 
     @Column(length = 32)
-    public String status;
+    private String status;
 
     @Column(name = "payment_method", length = 32)
-    public String paymentMethod;
+    private String paymentMethod;
 
     @Column(name = "payment_status", length = 32)
-    public String paymentStatus;
+    private String paymentStatus;
 
     @Column(name = "created_at")
-    public Instant createdAt;
+    private Instant createdAt;
 
     @Column(name = "paid_at")
-    public Instant paidAt;
+    private Instant paidAt;
 
     @Column(name = "completed_at")
-    public Instant completedAt;
+    private Instant completedAt;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
     @OrderBy("id")
-    public List<OrderItem> items = new ArrayList<>();
+    private List<OrderItem> items = new ArrayList<>();
 }

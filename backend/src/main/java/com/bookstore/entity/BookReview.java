@@ -1,33 +1,37 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 import java.time.Instant;
 
 @Entity
 @Table(name = "book_reviews", uniqueConstraints = @UniqueConstraint(name = "uk_book_review_owner", columnNames = {"book_id", "account_id"}))
+@Getter
+@Setter
 public class BookReview {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
     @Column(name = "book_id", nullable = false)
-    public Integer bookId;
+    private Integer bookId;
     @Column(name = "account_id", nullable = false)
-    public Long accountId;
+    private Long accountId;
     @Column(nullable = false)
-    public int rating;
+    private int rating;
     @Column(nullable = false, length = 2000)
-    public String comment;
+    private String comment;
     @Column(nullable = false, length = 20)
-    public String status = "VISIBLE";
+    private String status = "VISIBLE";
     @Column(name = "moderation_reason", length = 500)
-    public String moderationReason;
+    private String moderationReason;
     @Column(name = "moderated_by")
-    public Long moderatedBy;
+    private Long moderatedBy;
     @Column(name = "moderated_at")
-    public Instant moderatedAt;
+    private Instant moderatedAt;
     @Column(name = "created_at", nullable = false)
-    public Instant createdAt;
+    private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
-    public Instant updatedAt;
+    private Instant updatedAt;
     @Version
-    public Long version;
+    private Long version;
 }

@@ -64,51 +64,51 @@ class AdminOrderApiTest {
     @BeforeEach
     void seed() {
         var c = new Category();
-        c.name = "Order " + UUID.randomUUID();
-        c.slug = UUID.randomUUID().toString();
+        c.setName("Order " + UUID.randomUUID());
+        c.setSlug(UUID.randomUUID().toString());
         categories.save(c);
         var b = new Book();
-        b.title = "Book";
-        b.category = c;
-        b.status = "ACTIVE";
-        b.price = new BigDecimal("100000");
-        b.originalPrice = b.price;
-        b.stock = 5;
-        b.coverUrl = "";
-        b.slug = "test-" + UUID.randomUUID();
+        b.setTitle("Book");
+        b.setCategory(c);
+        b.setStatus("ACTIVE");
+        b.setPrice(new BigDecimal("100000"));
+        b.setOriginalPrice(b.getPrice());
+        b.setStock(5);
+        b.setCoverUrl("");
+        b.setSlug("test-" + UUID.randomUUID());
         books.save(b);
-        bookId = b.id;
+        bookId = b.getId();
         var a = new Account();
-        a.fullName = "Buyer";
-        a.email = UUID.randomUUID() + "@test.local";
-        a.phone = "0901234567";
-        a.role = "CUSTOMER";
-        a.status = "ACTIVE";
-        a.passwordHash = "!test";
+        a.setFullName("Buyer");
+        a.setEmail(UUID.randomUUID() + "@test.local");
+        a.setPhone("0901234567");
+        a.setRole("CUSTOMER");
+        a.setStatus("ACTIVE");
+        a.setPasswordHash("!test");
         accounts.save(a);
-        buyerId = a.id;
+        buyerId = a.getId();
         var admin = new Account();
-        admin.fullName = "Admin";
-        admin.email = UUID.randomUUID() + "@test.local";
-        admin.role = "ADMIN";
-        admin.status = "ACTIVE";
-        admin.passwordHash = "!test";
+        admin.setFullName("Admin");
+        admin.setEmail(UUID.randomUUID() + "@test.local");
+        admin.setRole("ADMIN");
+        admin.setStatus("ACTIVE");
+        admin.setPasswordHash("!test");
         accounts.save(admin);
-        adminId = admin.id;
+        adminId = admin.getId();
         var p = new Promotion();
-        p.code = ("TEST-" + UUID.randomUUID()).toUpperCase(Locale.ROOT);
-        p.name = "Test";
-        p.discountType = "FIXED";
-        p.discountValue = new BigDecimal("10000");
-        p.minOrderValue = BigDecimal.ZERO;
-        p.usageLimit = 10;
-        p.startAt = Instant.now().minusSeconds(60);
-        p.endAt = Instant.now().plusSeconds(3600);
-        p.active = true;
+        p.setCode(("TEST-" + UUID.randomUUID()).toUpperCase(Locale.ROOT));
+        p.setName("Test");
+        p.setDiscountType("FIXED");
+        p.setDiscountValue(new BigDecimal("10000"));
+        p.setMinOrderValue(BigDecimal.ZERO);
+        p.setUsageLimit(10);
+        p.setStartAt(Instant.now().minusSeconds(60));
+        p.setEndAt(Instant.now().plusSeconds(3600));
+        p.setActive(true);
         promotions.save(p);
-        promo = p.code;
-        cartService.change(a.id, bookId, 2, true);
-        orderId = service.place(a.id, UUID.randomUUID().toString(), new CheckoutRequest("Buyer", "0901234567", a.email,
+        promo = p.getCode();
+        cartService.change(a.getId(), bookId, 2, true);
+        orderId = service.place(a.getId(), UUID.randomUUID().toString(), new CheckoutRequest("Buyer", "0901234567", a.getEmail(),
                 "123 Test Street, Test City", "", "COD", promo)).order().id();
     }
 
@@ -116,14 +116,14 @@ class AdminOrderApiTest {
     void disabledSepayRejectsNewOrders() {
         var order = orders.findById(orderId).orElseThrow();
         assertEquals(503, assertThrows(BusinessException.class, () -> service.place(buyerId,
-                UUID.randomUUID().toString(), new CheckoutRequest(order.receiverName, order.receiverPhone,
-                        order.email, order.shippingAddress, order.note, "SEPAY", order.promotionCode))).status);
+                UUID.randomUUID().toString(), new CheckoutRequest(order.getReceiverName(), order.getReceiverPhone(),
+                        order.getEmail(), order.getShippingAddress(), order.getNote(), "SEPAY", order.getPromotionCode()))).status);
     }
 
     @Test
     void unpaidSepayCannotBeConfirmed() {
         var order = orders.findById(orderId).orElseThrow();
-        order.paymentMethod = "SEPAY";
+        order.setPaymentMethod("SEPAY");
         orders.saveAndFlush(order);
         assertEquals(409, assertThrows(BusinessException.class, () -> service.transition(orderId, adminId,
                 new OrderStatusRequest("PENDING", "CONFIRMED", null))).status);
@@ -131,25 +131,25 @@ class AdminOrderApiTest {
 
     @Test
     void unpaidSepayCancellationRestoresVoucherOnceAndPaidRemainsBlocked() {
-        var order=orders.findById(orderId).orElseThrow(); order.paymentMethod="SEPAY"; orders.saveAndFlush(order);
+        var order=orders.findById(orderId).orElseThrow(); order.setPaymentMethod("SEPAY"); orders.saveAndFlush(order);
         service.cancelUserOrder(orderId,buyerId,"Cancel unpaid");
         assertThrows(BusinessException.class,()->service.cancelUserOrder(orderId,buyerId,"Repeat"));
-        assertEquals(0,promotions.findByCode(promo).orElseThrow().usedCount);
-        assertEquals(5,books.findById(bookId).orElseThrow().stock);
+        assertEquals(0,promotions.findByCode(promo).orElseThrow().getUsedCount());
+        assertEquals(5,books.findById(bookId).orElseThrow().getStock());
         cartService.change(buyerId,bookId,1,true);
         long paidId=service.place(buyerId,UUID.randomUUID().toString(),new CheckoutRequest("Buyer","0901234567",
                 "buyer@test.local","123 Test Street","","COD",promo)).order().id();
-        var paid=orders.findById(paidId).orElseThrow(); paid.paymentMethod="SEPAY"; paid.paymentStatus="PAID"; orders.saveAndFlush(paid);
+        var paid=orders.findById(paidId).orElseThrow(); paid.setPaymentMethod("SEPAY"); paid.setPaymentStatus("PAID"); orders.saveAndFlush(paid);
         assertThrows(BusinessException.class,()->service.cancelUserOrder(paidId,buyerId,"Paid"));
-        assertEquals(1,promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(1,promotions.findByCode(promo).orElseThrow().getUsedCount());
     }
 
     @Test
     void requestKeyCannotChangePaymentMethod() {
         var order = orders.findById(orderId).orElseThrow();
-        assertEquals(409, assertThrows(BusinessException.class, () -> service.place(buyerId, order.requestKey,
-                new CheckoutRequest(order.receiverName, order.receiverPhone, order.email, order.shippingAddress,
-                        order.note, "SEPAY", order.promotionCode))).status);
+        assertEquals(409, assertThrows(BusinessException.class, () -> service.place(buyerId, order.getRequestKey(),
+                new CheckoutRequest(order.getReceiverName(), order.getReceiverPhone(), order.getEmail(), order.getShippingAddress(),
+                        order.getNote(), "SEPAY", order.getPromotionCode()))).status);
     }
 
     @Test
@@ -170,26 +170,26 @@ class AdminOrderApiTest {
         } finally {
             pool.shutdownNow();
         }
-        assertEquals(5, books.findById(bookId).orElseThrow().stock);
-        assertEquals(0, books.findById(bookId).orElseThrow().soldQuantity);
-        assertEquals(0, promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(5, books.findById(bookId).orElseThrow().getStock());
+        assertEquals(0, books.findById(bookId).orElseThrow().getSoldQuantity());
+        assertEquals(0, promotions.findByCode(promo).orElseThrow().getUsedCount());
         assertEquals(1,
-                histories.findAll().stream().filter(h -> h.orderId == orderId && "CANCELLED".equals(h.status)).count());
+                histories.findAll().stream().filter(h -> h.getOrderId() == orderId && "CANCELLED".equals(h.getStatus())).count());
     }
 
     @Test
     void sepayCompletionKeepsOriginalCollectionTime() {
         var order = orders.findById(orderId).orElseThrow();
-        order.paymentMethod = "SEPAY";
-        order.paymentStatus = "PAID";
-        order.paidAt = Instant.parse("2026-11-01T10:00:00Z");
+        order.setPaymentMethod("SEPAY");
+        order.setPaymentStatus("PAID");
+        order.setPaidAt(Instant.parse("2026-11-01T10:00:00Z"));
         orders.saveAndFlush(order);
         service.transition(orderId, adminId, new OrderStatusRequest("PENDING", "CONFIRMED", null));
         service.transition(orderId, adminId, new OrderStatusRequest("CONFIRMED", "SHIPPING", null));
         service.transition(orderId, adminId, new OrderStatusRequest("SHIPPING", "DELIVERED", null));
         var completed = orders.findById(orderId).orElseThrow();
-        assertNotNull(completed.completedAt);
-        assertEquals(order.paidAt, completed.paidAt);
+        assertNotNull(completed.getCompletedAt());
+        assertEquals(order.getPaidAt(), completed.getPaidAt());
     }
 
     @Test
@@ -201,13 +201,13 @@ class AdminOrderApiTest {
         var done = service.transition(orderId, adminId, new OrderStatusRequest("SHIPPING", "DELIVERED", null));
         assertEquals("PAID", done.order().paymentStatus());
         var saved = orders.findById(orderId).orElseThrow();
-        assertNotNull(saved.completedAt);
-        assertEquals(saved.completedAt, saved.paidAt);
+        assertNotNull(saved.getCompletedAt());
+        assertEquals(saved.getCompletedAt(), saved.getPaidAt());
         var delivery = histories.findByOrderIdOrderByChangedAtAscIdAsc(orderId).stream()
-                .filter(h -> "DELIVERED".equals(h.status)).findFirst().orElseThrow();
-        assertEquals(delivery.changedAt, saved.completedAt);
+                .filter(h -> "DELIVERED".equals(h.getStatus())).findFirst().orElseThrow();
+        assertEquals(delivery.getChangedAt(), saved.getCompletedAt());
         service.transition(orderId, adminId, new OrderStatusRequest("SHIPPING", "DELIVERED", null));
-        assertEquals(saved.completedAt, orders.findById(orderId).orElseThrow().completedAt);
+        assertEquals(saved.getCompletedAt(), orders.findById(orderId).orElseThrow().getCompletedAt());
         assertThrows(BusinessException.class, () -> service.transition(orderId, adminId,
                 new OrderStatusRequest("DELIVERED", "CANCELLED", "Không được")));
     }
@@ -215,12 +215,12 @@ class AdminOrderApiTest {
     @Test
     void invalidRestorationRollsBackEverything() {
         var p = promotions.findByCode(promo).orElseThrow();
-        p.usedCount = 0;
+        p.setUsedCount(0);
         promotions.save(p);
         assertThrows(BusinessException.class,
                 () -> service.transition(orderId, adminId, new OrderStatusRequest("PENDING", "CANCELLED", "Hủy")));
         assertEquals("PENDING", service.adminDetail(orderId).order().status());
-        assertEquals(3, books.findById(bookId).orElseThrow().stock);
+        assertEquals(3, books.findById(bookId).orElseThrow().getStock());
     }
 
     @Test
@@ -247,21 +247,21 @@ class AdminOrderApiTest {
         } finally {
             pool.shutdownNow();
         }
-        assertEquals(4, books.findById(bookId).orElseThrow().stock);
-        assertEquals(1, books.findById(bookId).orElseThrow().soldQuantity);
-        assertEquals(1, promotions.findByCode(promo).orElseThrow().usedCount);
+        assertEquals(4, books.findById(bookId).orElseThrow().getStock());
+        assertEquals(1, books.findById(bookId).orElseThrow().getSoldQuantity());
+        assertEquals(1, promotions.findByCode(promo).orElseThrow().getUsedCount());
     }
 
     @Test
     void historicalDeliveredOrderIsReadOnly() {
         var order = orders.findById(orderId).orElseThrow();
-        order.status = "DELIVERED";
-        order.paymentStatus = "PAID";
+        order.setStatus("DELIVERED");
+        order.setPaymentStatus("PAID");
         orders.save(order);
         var history = new OrderStatusHistory();
-        history.orderId = orderId;
-        history.status = "DELIVERED";
-        history.changedAt = Instant.now();
+        history.setOrderId(orderId);
+        history.setStatus("DELIVERED");
+        history.setChangedAt(Instant.now());
         histories.save(history);
         assertTrue(service.adminDetail(orderId).history().stream().anyMatch(h -> h.changedBy() == null));
         assertThrows(BusinessException.class,
@@ -270,10 +270,10 @@ class AdminOrderApiTest {
 
     @Test
     void concurrentLastVoucherUseAllowsOneOrder() throws Exception {
-        var p=promotions.findByCode(promo).orElseThrow(); p.usageLimit=2; promotions.saveAndFlush(p);
-        var other=new Account(); other.fullName="Other"; other.email=UUID.randomUUID()+"@test.local";
-        other.role="CUSTOMER"; other.status="ACTIVE"; other.passwordHash="!test"; accounts.saveAndFlush(other);
-        cartService.change(buyerId,bookId,1,true); cartService.change(other.id,bookId,1,true);
+        var p=promotions.findByCode(promo).orElseThrow(); p.setUsageLimit(2); promotions.saveAndFlush(p);
+        var other=new Account(); other.setFullName("Other"); other.setEmail(UUID.randomUUID()+"@test.local");
+        other.setRole("CUSTOMER"); other.setStatus("ACTIVE"); other.setPasswordHash("!test"); accounts.saveAndFlush(other);
+        cartService.change(buyerId,bookId,1,true); cartService.change(other.getId(),bookId,1,true);
         long before=orders.count();
         var pool=Executors.newFixedThreadPool(2); var start=new CountDownLatch(1);
         try {
@@ -282,32 +282,32 @@ class AdminOrderApiTest {
                 try { service.place(id,UUID.randomUUID().toString(),new CheckoutRequest("Buyer","0901234567","buyer@test.local","123 Test Street","","COD",promo)); return true; }
                 catch(BusinessException e) { assertEquals("INVALID_PROMOTION",e.code); return false; }
             };
-            var first=pool.submit(attempt.apply(buyerId)); var second=pool.submit(attempt.apply(other.id)); start.countDown();
+            var first=pool.submit(attempt.apply(buyerId)); var second=pool.submit(attempt.apply(other.getId())); start.countDown();
             assertNotEquals(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS));
         } finally { pool.shutdownNow(); }
-        assertEquals(before+1,orders.count()); assertEquals(2,promotions.findByCode(promo).orElseThrow().usedCount);
-        assertEquals(2,books.findById(bookId).orElseThrow().stock);
+        assertEquals(before+1,orders.count()); assertEquals(2,promotions.findByCode(promo).orElseThrow().getUsedCount());
+        assertEquals(2,books.findById(bookId).orElseThrow().getStock());
     }
 
     @Test
     void failedPlacementDoesNotConsumeVoucher() {
-        var p=promotions.findByCode(promo).orElseThrow(); p.active=false; promotions.saveAndFlush(p);
+        var p=promotions.findByCode(promo).orElseThrow(); p.setActive(false); promotions.saveAndFlush(p);
         cartService.change(buyerId,bookId,1,true); long before=orders.count();
         assertThrows(BusinessException.class,()->service.place(buyerId,UUID.randomUUID().toString(),
                 new CheckoutRequest("Buyer","0901234567","buyer@test.local","123 Test Street","","COD",promo)));
-        assertEquals(before,orders.count()); assertEquals(1,promotions.findByCode(promo).orElseThrow().usedCount);
-        assertEquals(3,books.findById(bookId).orElseThrow().stock); assertEquals(1,cartService.get(buyerId).count());
+        assertEquals(before,orders.count()); assertEquals(1,promotions.findByCode(promo).orElseThrow().getUsedCount());
+        assertEquals(3,books.findById(bookId).orElseThrow().getStock()); assertEquals(1,cartService.get(buyerId).count());
     }
 
     @Test
     void adminEditDuringPlacementPreservesUsedCountAndOrderSnapshot() throws Exception {
-        var p=promotions.findByCode(promo).orElseThrow(); p.discountType="PERCENT";
-        p.discountValue=BigDecimal.TEN; p.maxDiscountAmount=new BigDecimal("50000"); promotions.saveAndFlush(p);
-        var snapshot=orders.findById(orderId).orElseThrow().total;
+        var p=promotions.findByCode(promo).orElseThrow(); p.setDiscountType("PERCENT");
+        p.setDiscountValue(BigDecimal.TEN); p.setMaxDiscountAmount(new BigDecimal("50000")); promotions.saveAndFlush(p);
+        var snapshot=orders.findById(orderId).orElseThrow().getTotal();
         cartService.change(buyerId,bookId,1,true);
         var pool=Executors.newFixedThreadPool(2); var start=new CountDownLatch(1);
         try {
-            long id=p.id;
+            long id=p.getId();
             var edit=pool.submit(()-> { start.await(); return promotionService.update(id,
                     new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Edited",new BigDecimal("20"),BigDecimal.ZERO,new BigDecimal("50000"),10,
                             Instant.now().minusSeconds(60),Instant.now().plusSeconds(3600),true)); });
@@ -315,11 +315,11 @@ class AdminOrderApiTest {
                     new CheckoutRequest("Buyer","0901234567","buyer@test.local","123 Test Street","","COD",promo)); });
             start.countDown(); edit.get(15,TimeUnit.SECONDS); checkout.get(15,TimeUnit.SECONDS);
         } finally { pool.shutdownNow(); }
-        assertEquals(2,promotions.findByCode(promo).orElseThrow().usedCount);
-        assertEquals(snapshot,orders.findById(orderId).orElseThrow().total);
-        long id=p.id;
+        assertEquals(2,promotions.findByCode(promo).orElseThrow().getUsedCount());
+        assertEquals(snapshot,orders.findById(orderId).orElseThrow().getTotal());
+        long id=p.getId();
         assertEquals(409,assertThrows(BusinessException.class,()->promotionService.update(id,
                 new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Edited",BigDecimal.TEN,BigDecimal.ZERO,new BigDecimal("50000"),1,
-                        p.startAt,p.endAt,true))).status);
+                        p.getStartAt(),p.getEndAt(),true))).status);
     }
 }

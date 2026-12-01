@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,62 +10,64 @@ import java.util.*;
 
 @Entity
 @Table(name = "books")
+@Getter
+@Setter
 public class Book {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Integer id;
+    private Integer id;
 
     @Column(length = 500)
-    public String title;
+    private String title;
 
     @Column(length = 500)
-    public String slug;
+    private String slug;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
-    public Category category;
+    private Category category;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
-    public Author author;
+    private Author author;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "publisher_id")
-    public Publisher publisher;
+    private Publisher publisher;
 
     @Column(precision = 12, scale = 2)
-    public BigDecimal price;
+    private BigDecimal price;
 
     @Column(name = "original_price", precision = 12, scale = 2)
-    public BigDecimal originalPrice;
+    private BigDecimal originalPrice;
 
     @Column(name = "stock_quantity")
-    public int stock;
+    private int stock;
 
     @Column(name = "sold_quantity")
-    public int soldQuantity;
+    private int soldQuantity;
 
     @Column(name = "rating_average", precision = 3, scale = 2)
-    public BigDecimal rating;
+    private BigDecimal rating;
 
     @Column(name = "review_count", nullable = false)
-    public int reviewCount;
+    private int reviewCount;
 
     @Column(name = "cover_image", columnDefinition = "text")
-    public String coverUrl;
+    private String coverUrl;
 
     @Column(columnDefinition = "longtext")
-    public String description;
+    private String description;
 
     @Column(name = "is_bestseller")
-    public boolean bestseller;
+    private boolean bestseller;
 
     @Column(name = "is_new_release")
-    public boolean newRelease;
+    private boolean newRelease;
 
     @Column(length = 32)
-    public String status;
+    private String status;
 
     @Version
-    public Long version;
+    private Long version;
 }

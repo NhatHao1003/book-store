@@ -30,8 +30,8 @@ class AdminBookApiTest {
     int categoryId;
 
     @BeforeEach void seed() {
-        var c=new Category(); c.name="Admin "+UUID.randomUUID(); c.slug=UUID.randomUUID().toString();
-        categoryId=categories.save(c).id;
+        var c=new Category(); c.setName("Admin "+UUID.randomUUID()); c.setSlug(UUID.randomUUID().toString());
+        categoryId=categories.save(c).getId();
     }
     String body(long version, String status, int price) {
         return """
@@ -47,7 +47,7 @@ class AdminBookApiTest {
                 .andReturn().getResponse().getContentAsString();
         int id=json.readTree(response).get("id").asInt();
         long version=json.readTree(response).get("version").asLong();
-        assertFalse(books.findById(id).orElseThrow().slug.isBlank());
+        assertFalse(books.findById(id).orElseThrow().getSlug().isBlank());
         mvc.perform(put("/api/admin/books/"+id).with(user("admin").roles("ADMIN"))
                 .header("X-Requested-With","XMLHttpRequest").contentType("application/json").content(body(version,"INACTIVE",120000)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
@@ -79,6 +79,6 @@ class AdminBookApiTest {
             mvc.perform(put("/api/admin/books/"+id).with(user("admin").roles("ADMIN"))
                     .header("X-Requested-With","XMLHttpRequest").contentType("application/json").content(payload.toString())).andExpect(status().isBadRequest());
         }
-        assertEquals(5,books.findById(id).orElseThrow().stock);
+        assertEquals(5,books.findById(id).orElseThrow().getStock());
     }
 }

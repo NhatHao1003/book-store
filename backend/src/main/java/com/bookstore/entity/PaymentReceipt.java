@@ -1,47 +1,51 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
 @Table(name = "payment_receipts")
+@Getter
+@Setter
 public class PaymentReceipt {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @Column(name = "provider_transaction_id", unique = true, nullable = false)
-    public Long providerTransactionId;
+    private Long providerTransactionId;
 
     @Column(name = "order_id")
-    public Long orderId;
+    private Long orderId;
 
     @Column(name = "payment_code", length = 255)
-    public String paymentCode;
+    private String paymentCode;
 
     @Column(name = "account_number", length = 100)
-    public String accountNumber;
+    private String accountNumber;
 
     @Column(length = 100)
-    public String gateway;
+    private String gateway;
 
     @Column(name = "transfer_type", length = 8)
-    public String transferType;
+    private String transferType;
 
     @Column(precision = 15, scale = 2)
-    public BigDecimal amount;
+    private BigDecimal amount;
 
     @Column(name = "reference_code", length = 255)
-    public String referenceCode;
+    private String referenceCode;
 
     @Column(name = "received_at", nullable = false)
-    public Instant receivedAt;
+    private Instant receivedAt;
 
     @Column(name = "processing_status", length = 32, nullable = false)
-    public String processingStatus;
+    private String processingStatus;
 
     @Column(length = 255)
-    public String reason;
+    private String reason;
 }

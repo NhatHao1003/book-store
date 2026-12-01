@@ -111,7 +111,7 @@ public class SearchService {
         if ("relevance".equals(effectiveSort) && current.size() > 1) {
             var positions = new HashMap<Integer, Integer>();
             for (int i = 0; i < ids.size(); i++) positions.put(ids.get(i), i);
-            current.sort(Comparator.comparingInt(book -> positions.get(book.id)));
+            current.sort(Comparator.comparingInt(book -> positions.get(book.getId())));
         }
         int total = current.size();
         int from = (int) Math.min((long) request.getPage() * request.getSize(), total);

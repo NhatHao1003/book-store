@@ -39,22 +39,29 @@ public class SePayService {
     public TransferInfo transferInfo(Long orderId, Long accountId) {
         var order = orders.findByIdAndAccountId(orderId, accountId)
                 .orElseThrow(() -> new BusinessException(404, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng."));
+
         if (!properties.isEnabled() || !properties.configured())
             throw new BusinessException(503, "SEPAY_DISABLED", "Thanh toán chuyển khoản đang tạm dừng.");
-        if (!"SEPAY".equals(order.paymentMethod) || !"UNPAID".equals(order.paymentStatus)
-                || "CANCELLED".equals(order.status))
+
+        if (!"SEPAY".equals(order.getPaymentMethod()) || !"UNPAID".equals(order.getPaymentStatus())
+                || "CANCELLED".equals(order.getStatus()))
             throw new BusinessException(409, "ORDER_NOT_PAYABLE", "Đơn hàng không còn chờ chuyển khoản.");
-        if (order.total.signum() <= 0 || order.total.stripTrailingZeros().scale() > 0)
+
+        if (order.getTotal().signum() <= 0 || order.getTotal().stripTrailingZeros().scale() > 0)
             throw new BusinessException(409, "INVALID_PAYMENT_AMOUNT", "Số tiền thanh toán không hợp lệ.");
-        String code = "ECO" + order.id;
+
+        String code = "ECO" + order.getId();
+
         String receivingAccount = properties.getVirtualAccount().isBlank()
                 ? properties.getAccountNumber() : properties.getVirtualAccount();
+
         String qr = UriComponentsBuilder.fromUriString("https://vietqr.app/img")
                 .queryParam("acc", receivingAccount).queryParam("bank", properties.getBankCode())
-                .queryParam("amount", order.total.toBigIntegerExact().toString()).queryParam("des", code)
+                .queryParam("amount", order.getTotal().toBigIntegerExact().toString()).queryParam("des", code)
                 .build().encode().toUriString();
+
         return new TransferInfo(qr, properties.getBankCode(), receivingAccount,
-                properties.getAccountName(), code, order.total);
+                properties.getAccountName(), code, order.getTotal());
     }
 
     @Transactional
@@ -65,33 +72,33 @@ public class SePayService {
         receipts.insertIfAbsent(request.id(), request.code(), request.accountNumber(), request.gateway(),
                 request.transferType(), request.transferAmount(), request.referenceCode());
         var receipt = receipts.lockByProviderTransactionId(request.id()).orElseThrow();
-        if (!"RECEIVED".equals(receipt.processingStatus)) {
-            boolean retryUnrecognized = "REVIEW_REQUIRED".equals(receipt.processingStatus)
-                    && "UNRECOGNIZED_PAYMENT_CODE".equals(receipt.reason)
-                    && Objects.equals(receipt.paymentCode, request.code())
-                    && Objects.equals(receipt.accountNumber, request.accountNumber())
-                    && Objects.equals(receipt.gateway, request.gateway())
-                    && Objects.equals(receipt.transferType, request.transferType())
-                    && Objects.equals(receipt.referenceCode, request.referenceCode())
-                    && receipt.amount.compareTo(request.transferAmount()) == 0;
+        if (!"RECEIVED".equals(receipt.getProcessingStatus())) {
+            boolean retryUnrecognized = "REVIEW_REQUIRED".equals(receipt.getProcessingStatus())
+                    && "UNRECOGNIZED_PAYMENT_CODE".equals(receipt.getReason())
+                    && Objects.equals(receipt.getPaymentCode(), request.code())
+                    && Objects.equals(receipt.getAccountNumber(), request.accountNumber())
+                    && Objects.equals(receipt.getGateway(), request.gateway())
+                    && Objects.equals(receipt.getTransferType(), request.transferType())
+                    && Objects.equals(receipt.getReferenceCode(), request.referenceCode())
+                    && receipt.getAmount().compareTo(request.transferAmount()) == 0;
             if (!retryUnrecognized)
                 return;
         }
-        receipt.processingStatus = "REVIEW_REQUIRED";
-        receipt.reason = null;
+        receipt.setProcessingStatus("REVIEW_REQUIRED");
+        receipt.setReason(null);
         if (!"in".equals(request.transferType())) {
-            receipt.processingStatus = "IGNORED";
-            receipt.reason = "OUTGOING_TRANSFER";
+            receipt.setProcessingStatus("IGNORED");
+            receipt.setReason("OUTGOING_TRANSFER");
             return;
         }
         if (!properties.getAccountNumber().equals(request.accountNumber())
                 || !properties.getGateway().equals(request.gateway())) {
-            receipt.reason = "RECEIVING_ACCOUNT_MISMATCH";
+            receipt.setReason("RECEIVING_ACCOUNT_MISMATCH");
             return;
         }
         if (!properties.getVirtualAccount().isBlank()
                 && !Objects.equals(properties.getVirtualAccount(), request.subAccount())) {
-            receipt.reason = "RECEIVING_VA_MISMATCH";
+            receipt.setReason("RECEIVING_VA_MISMATCH");
             return;
         }
         Long orderId;
@@ -104,27 +111,27 @@ public class SePayService {
                 throw new NumberFormatException();
             orderId = Long.parseLong(code.substring(3));
         } catch (NumberFormatException e) {
-            receipt.reason = "UNRECOGNIZED_PAYMENT_CODE";
+            receipt.setReason("UNRECOGNIZED_PAYMENT_CODE");
             return;
         }
         var order = orders.lockById(orderId).orElse(null);
         if (order == null) {
-            receipt.reason = "ORDER_NOT_FOUND";
+            receipt.setReason("ORDER_NOT_FOUND");
             return;
         }
-        receipt.orderId = order.id;
-        if (!"SEPAY".equals(order.paymentMethod) || !"UNPAID".equals(order.paymentStatus)
-                || "CANCELLED".equals(order.status)) {
-            receipt.reason = "ORDER_NOT_PAYABLE";
+        receipt.setOrderId(order.getId());
+        if (!"SEPAY".equals(order.getPaymentMethod()) || !"UNPAID".equals(order.getPaymentStatus())
+                || "CANCELLED".equals(order.getStatus())) {
+            receipt.setReason("ORDER_NOT_PAYABLE");
             return;
         }
         if (request.transferAmount().signum() <= 0 || request.transferAmount().stripTrailingZeros().scale() > 0
-                || request.transferAmount().compareTo(order.total) != 0) {
-            receipt.reason = "AMOUNT_MISMATCH";
+                || request.transferAmount().compareTo(order.getTotal()) != 0) {
+            receipt.setReason("AMOUNT_MISMATCH");
             return;
         }
-        order.paymentStatus = "PAID";
-        order.paidAt = Instant.now();
-        receipt.processingStatus = "APPLIED";
+        order.setPaymentStatus("PAID");
+        order.setPaidAt(Instant.now());
+        receipt.setProcessingStatus("APPLIED");
     }
 }

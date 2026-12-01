@@ -48,7 +48,7 @@ class VectorSynchronizationTest extends SearchIndexServiceTest {
     @Test void mutationDuringEmbeddingIsProcessedInCommitOrder() {
         var tasks=new ArrayDeque<Runnable>();var service=queued(tasks::add);
         service.onBookChanged(new BookChanged(1));
-        doAnswer(call->{book.status="INACTIVE";service.onBookChanged(new BookChanged(1));return null;}).when(store).add(anyList());
+        doAnswer(call->{book.setStatus("INACTIVE");service.onBookChanged(new BookChanged(1));return null;}).when(store).add(anyList());
         tasks.remove().run();tasks.remove().run();
         var order=inOrder(store);order.verify(store).add(anyList());order.verify(store).delete(List.of(SearchIndexService.documentId(1)));
         assertEquals(0,service.syncState().queuedBooks());
@@ -61,7 +61,7 @@ class VectorSynchronizationTest extends SearchIndexServiceTest {
         assertEquals("SUCCEEDED",service.syncState().status());
     }
     @Test void partialFailureKeepsSuccessfulVectorsAndRetrySkipsThem() {
-        var second=new com.bookstore.entity.Book();second.id=2;second.status="ACTIVE";
+        var second=new com.bookstore.entity.Book();second.setId(2);second.setStatus("ACTIVE");
         var secondDto=new com.bookstore.dto.ApiDtos.BookResponse(2,"SQL",dto.author(),dto.publisher(),dto.category(),dto.categoryId(),
                 dto.price(),dto.originalPrice(),dto.stock(),dto.coverUrl(),dto.rating(),dto.description(),false,false,dto.reviewCount());
         when(books.findById(2)).thenReturn(Optional.of(second));when(mapper.book(second)).thenReturn(secondDto);
@@ -82,7 +82,7 @@ class VectorSynchronizationTest extends SearchIndexServiceTest {
     }
 
     @Test void inspectionAndManualSynchronizationAgreeOnMissingStaleAndExtraVectors() {
-        var second=new com.bookstore.entity.Book();second.id=2;second.status="ACTIVE";
+        var second=new com.bookstore.entity.Book();second.setId(2);second.setStatus("ACTIVE");
         var secondDto=new com.bookstore.dto.ApiDtos.BookResponse(2,"SQL",dto.author(),dto.publisher(),dto.category(),dto.categoryId(),
                 dto.price(),dto.originalPrice(),dto.stock(),dto.coverUrl(),dto.rating(),dto.description(),false,false,dto.reviewCount());
         when(books.findById(2)).thenReturn(Optional.of(second));when(mapper.book(second)).thenReturn(secondDto);

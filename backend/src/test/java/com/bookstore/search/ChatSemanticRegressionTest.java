@@ -34,7 +34,7 @@ class ChatSemanticRegressionTest {
         var books = mock(BookRepository.class);
         var mapper = mock(CatalogMapper.class);
         var catalog = IntStream.rangeClosed(1, 25).mapToObj(id -> {
-            var book = new Book(); book.id = id;
+            var book = new Book(); book.setId(id);
             var response = mock(BookResponse.class); when(response.id()).thenReturn(id);
             when(mapper.book(book)).thenReturn(response);
             return book;

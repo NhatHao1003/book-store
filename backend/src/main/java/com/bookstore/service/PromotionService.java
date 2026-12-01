@@ -45,10 +45,10 @@ public class PromotionService {
     public record Eligibility(boolean eligible,String reasonCode,BigDecimal missingAmount,BigDecimal discountAmount) {}
 
     public String status(Promotion p,Instant now) {
-        if (!p.active) return "DISABLED";
-        if (now.isBefore(p.startAt)) return "UPCOMING";
-        if (!now.isBefore(p.endAt)) return "EXPIRED";
-        if (p.usedCount>=p.usageLimit) return "EXHAUSTED";
+        if (!p.isActive()) return "DISABLED";
+        if (now.isBefore(p.getStartAt())) return "UPCOMING";
+        if (!now.isBefore(p.getEndAt())) return "EXPIRED";
+        if (p.getUsedCount()>=p.getUsageLimit()) return "EXHAUSTED";
         return "ACTIVE";
     }
 
@@ -56,14 +56,14 @@ public class PromotionService {
         String reason=!hasItems?"EMPTY_CART":switch(status(p,now)) {
             case "DISABLED" -> "DISABLED"; case "UPCOMING" -> "NOT_STARTED";
             case "EXPIRED" -> "EXPIRED"; case "EXHAUSTED" -> "USAGE_LIMIT_REACHED";
-            default -> subtotal.compareTo(p.minOrderValue)<0?"MIN_ORDER_NOT_MET":null;
+            default -> subtotal.compareTo(p.getMinOrderValue())<0?"MIN_ORDER_NOT_MET":null;
         };
         if (reason!=null) return new Eligibility(false,reason,
-                "MIN_ORDER_NOT_MET".equals(reason)?p.minOrderValue.subtract(subtotal):BigDecimal.ZERO,BigDecimal.ZERO);
-        BigDecimal amount = "PERCENT".equals(p.discountType) ? subtotal.multiply(p.discountValue)
-                .divide(new BigDecimal("100"), 0, RoundingMode.DOWN) : p.discountValue;
-        if (p.maxDiscountAmount != null)
-            amount = amount.min(p.maxDiscountAmount);
+                "MIN_ORDER_NOT_MET".equals(reason)?p.getMinOrderValue().subtract(subtotal):BigDecimal.ZERO,BigDecimal.ZERO);
+        BigDecimal amount = "PERCENT".equals(p.getDiscountType()) ? subtotal.multiply(p.getDiscountValue())
+                .divide(new BigDecimal("100"), 0, RoundingMode.DOWN) : p.getDiscountValue();
+        if (p.getMaxDiscountAmount() != null)
+            amount = amount.min(p.getMaxDiscountAmount());
         return new Eligibility(true,null,BigDecimal.ZERO,amount.min(subtotal).max(BigDecimal.ZERO));
     }
 
@@ -72,8 +72,8 @@ public class PromotionService {
         var now=Instant.now();
         return repository.findAvailable(now).stream().map(p -> {
             var e=evaluate(p,subtotal,hasItems,now);
-            return new AvailableVoucher(p.id,p.code,p.name,p.discountType,p.discountValue,p.minOrderValue,
-                    p.maxDiscountAmount,p.endAt,e.eligible(),e.reasonCode(),e.missingAmount(),e.discountAmount());
+            return new AvailableVoucher(p.getId(),p.getCode(),p.getName(),p.getDiscountType(),p.getDiscountValue(),p.getMinOrderValue(),
+                    p.getMaxDiscountAmount(),p.getEndAt(),e.eligible(),e.reasonCode(),e.missingAmount(),e.discountAmount());
         }).sorted(java.util.Comparator.comparing(AvailableVoucher::eligible).reversed()
                 .thenComparing(AvailableVoucher::endAt).thenComparing(AvailableVoucher::id)).toList();
     }
@@ -105,7 +105,7 @@ public class PromotionService {
     public PromotionRow adminDetail(Long id) { return row(repository.findById(id).orElseThrow(this::missing),Instant.now()); }
 
     private BusinessException missing() { return new BusinessException(404,"PROMOTION_NOT_FOUND","Không tìm thấy voucher."); }
-    private PromotionRow row(Promotion p,Instant now) { return new PromotionRow(p.id,p.code,p.name,p.discountType,p.discountValue,p.minOrderValue,p.maxDiscountAmount,p.usageLimit,p.usedCount,p.startAt,p.endAt,p.active,status(p,now)); }
+    private PromotionRow row(Promotion p,Instant now) { return new PromotionRow(p.getId(),p.getCode(),p.getName(),p.getDiscountType(),p.getDiscountValue(),p.getMinOrderValue(),p.getMaxDiscountAmount(),p.getUsageLimit(),p.getUsedCount(),p.getStartAt(),p.getEndAt(),p.isActive(),status(p,now)); }
     private void validate(Instant start,Instant end,int limit,int used) {
         if(!start.isBefore(end)) throw new BusinessException(400,"INVALID_PROMOTION_TIME","Thời gian bắt đầu phải trước thời gian kết thúc.");
         if(limit<used) throw new BusinessException(409,"PROMOTION_USAGE_LIMIT","Giới hạn không được nhỏ hơn số lượt đã dùng.");
@@ -115,7 +115,7 @@ public class PromotionService {
     public PromotionRow create(PromotionCreateRequest r) {
         validate(r.startAt(),r.endAt(),r.usageLimit(),0);
         if(repository.findByCode(r.code()).isPresent()) throw new BusinessException(409,"PROMOTION_CODE_EXISTS","Mã voucher đã tồn tại.");
-        var p=new Promotion(); p.code=r.code(); p.discountType="PERCENT";
+        var p=new Promotion(); p.setCode(r.code()); p.setDiscountType("PERCENT");
         assign(p,r.name(),r.discountValue(),r.minOrderValue(),r.maxDiscountAmount(),r.usageLimit(),r.startAt(),r.endAt(),r.active());
         return row(repository.saveAndFlush(p),Instant.now());
     }
@@ -123,19 +123,19 @@ public class PromotionService {
     @Transactional
     public PromotionRow update(Long id,PromotionUpdateRequest r) {
         var p=repository.lockById(id).orElseThrow(this::missing);
-        if(!"PERCENT".equals(p.discountType)) throw new BusinessException(409,"LEGACY_PROMOTION","Voucher cố định chỉ được bật hoặc tắt.");
-        validate(r.startAt(),r.endAt(),r.usageLimit(),p.usedCount);
+        if(!"PERCENT".equals(p.getDiscountType())) throw new BusinessException(409,"LEGACY_PROMOTION","Voucher cố định chỉ được bật hoặc tắt.");
+        validate(r.startAt(),r.endAt(),r.usageLimit(),p.getUsedCount());
         assign(p,r.name(),r.discountValue(),r.minOrderValue(),r.maxDiscountAmount(),r.usageLimit(),r.startAt(),r.endAt(),r.active());
         return row(p,Instant.now());
     }
 
     private void assign(Promotion p,String name,BigDecimal value,BigDecimal min,BigDecimal cap,int limit,Instant start,Instant end,boolean active) {
-        p.name=name; p.discountValue=value; p.minOrderValue=min; p.maxDiscountAmount=cap;
-        p.usageLimit=limit; p.startAt=start; p.endAt=end; p.active=active;
+        p.setName(name); p.setDiscountValue(value); p.setMinOrderValue(min); p.setMaxDiscountAmount(cap);
+        p.setUsageLimit(limit); p.setStartAt(start); p.setEndAt(end); p.setActive(active);
     }
 
     @Transactional
     public PromotionRow setActive(Long id,boolean active) {
-        var p=repository.lockById(id).orElseThrow(this::missing); p.active=active; return row(p,Instant.now());
+        var p=repository.lockById(id).orElseThrow(this::missing); p.setActive(active); return row(p,Instant.now());
     }
 }

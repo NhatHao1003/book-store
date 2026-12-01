@@ -36,15 +36,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 var token = jwt.decode(header.substring(7));
                 var account = accounts.findById(Long.parseLong(token.getSubject())).orElseThrow();
-                if (!"ACTIVE".equals(account.status)) {
+                if (!"ACTIVE".equals(account.getStatus())) {
                     write(res, 403, "ACCOUNT_BLOCKED", "Tài khoản đã bị khóa.");
                     return;
                 }
-                if (token.getClaim("tv") == null || ((Number) token.getClaim("tv")).longValue() != account.tokenVersion)
+                if (token.getClaim("tv") == null || ((Number) token.getClaim("tv")).longValue() != account.getTokenVersion())
                     throw new IllegalArgumentException();
                 SecurityContextHolder.getContext().setAuthentication(
-                        new UsernamePasswordAuthenticationToken(account.id, null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + account.role))));
+                        new UsernamePasswordAuthenticationToken(account.getId(), null,
+                                List.of(new SimpleGrantedAuthority("ROLE_" + account.getRole()))));
             } catch (org.springframework.security.oauth2.jwt.JwtException | IllegalArgumentException |
                      java.util.NoSuchElementException e) {
                 write(res, 401, "INVALID_TOKEN", "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.");
