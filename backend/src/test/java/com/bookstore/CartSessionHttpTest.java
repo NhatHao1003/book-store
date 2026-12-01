@@ -1,7 +1,6 @@
 package com.bookstore;
 
 import com.bookstore.dto.ApiDtos.LoginRequest;
-import com.bookstore.dto.ApiDtos.RegisterRequest;
 import com.bookstore.entity.Account;
 import com.bookstore.entity.Book;
 import com.bookstore.entity.Category;
@@ -10,8 +9,6 @@ import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CategoryRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -60,22 +57,19 @@ class CartSessionHttpTest {
     @Autowired
     PasswordEncoder passwords;
 
-    @ParameterizedTest
-    @ValueSource(strings = {"login", "register"})
-    void guestSnapshotMergesAndAccountCartSurvivesWithoutSessionCookies(String action) throws Exception {
+    @org.junit.jupiter.api.Test
+    void guestSnapshotMergesAndAccountCartSurvivesAfterLoginWithoutSessionCookies() throws Exception {
         var book = seedBook();
         String email = UUID.randomUUID() + "@example.test";
         String password = "TestPass123";
-        if (action.equals("login")) {
-            var account = new Account();
-            account.setFullName("Session Test");
-            account.setEmail(email);
-            account.setPhone("0912345678");
-            account.setPasswordHash(passwords.encode(password));
-            account.setRole("CUSTOMER");
-            account.setStatus("ACTIVE");
-            accounts.save(account);
-        }
+        var account = new Account();
+        account.setFullName("Session Test");
+        account.setEmail(email);
+        account.setPhone("0912345678");
+        account.setPasswordHash(passwords.encode(password));
+        account.setRole("CUSTOMER");
+        account.setStatus("ACTIVE");
+        accounts.save(account);
 
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         var client = HttpClient.newBuilder()
@@ -89,11 +83,8 @@ class CartSessionHttpTest {
                 Map.of("items", List.of(), "bookId", book.getId(), "quantity", 2), null);
         assertEquals(200, added.statusCode());
         assertEquals(2, json.readTree(added.body()).get("count").asInt());
-        Object credentials = action.equals("login")
-                ? new LoginRequest(email, password)
-                : new RegisterRequest("Session Test", email, "0912345678", password, password);
-        var authenticated = send(client, "POST", "/api/auth/" + action, credentials, null);
-        assertEquals(action.equals("login") ? 200 : 201, authenticated.statusCode());
+        var authenticated = send(client, "POST", "/api/auth/login", new LoginRequest(email, password), null);
+        assertEquals(200, authenticated.statusCode());
 
         String token = json.readTree(authenticated.body()).get("token").asText();
         var merged = send(client, "POST", "/api/cart/merge", Map.of("mergeKey", UUID.randomUUID().toString(), "items",

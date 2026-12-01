@@ -13,6 +13,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -67,6 +68,9 @@ public class CommerceApiTest {
     @Autowired
     com.bookstore.service.CartService cartService;
 
+    @Autowired
+    PasswordEncoder passwords;
+
     Integer bookId;
 
     @BeforeEach
@@ -88,19 +92,27 @@ public class CommerceApiTest {
         bookId = book.getId();
     }
 
-    String register(String email, MockHttpSession session) throws Exception {
-        var response = mvc.perform(
-                        post("/api/auth/register").session(session).header("X-Requested-With", "XMLHttpRequest")
-                                .contentType("application/json").content(json.writeValueAsString(
-                                        new RegisterRequest("Test User", email, "0912345678", "TestPass123", "TestPass123"))))
-                .andExpect(status().isCreated()).andReturn();
+    String loginAsCustomer(String email, MockHttpSession session) throws Exception {
+        var account = new Account();
+        account.setFullName("Test User");
+        account.setEmail(email);
+        account.setPhone("0912345678");
+        account.setPasswordHash(passwords.encode("TestPass123"));
+        account.setRole("CUSTOMER");
+        account.setStatus("ACTIVE");
+        accounts.saveAndFlush(account);
+        var response = mvc.perform(post("/api/auth/login").session(session)
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(new LoginRequest(email, "TestPass123"))))
+                .andExpect(status().isOk()).andReturn();
         return json.readTree(response.getResponse().getContentAsString()).get("token").asText();
     }
 
     @Test
     void cartSurvivesLoginAndOrderIsAtomicAndIdempotent() throws Exception {
         var s = new MockHttpSession();
-        String token = register(UUID.randomUUID() + "@example.test", s);
+        String token = loginAsCustomer(UUID.randomUUID() + "@example.test", s);
         mvc.perform(post("/api/cart/merge").header("Authorization", "Bearer " + token)
                         .header("X-Requested-With", "XMLHttpRequest")
                         .contentType("application/json").content(
@@ -147,7 +159,7 @@ public class CommerceApiTest {
     void stockFailureKeepsCartAndRollback() throws Exception {
         long eventsBefore = activityEvents.count();
         var s = new MockHttpSession();
-        String token = register(UUID.randomUUID() + "@example.test", s);
+        String token = loginAsCustomer(UUID.randomUUID() + "@example.test", s);
         var available = books.findById(bookId).orElseThrow();
         available.setStock(2);
         books.saveAndFlush(available);
@@ -178,7 +190,7 @@ public class CommerceApiTest {
                 .andExpect(status().isUnauthorized());
         var s = new MockHttpSession();
         String email = UUID.randomUUID() + "@example.test";
-        String token = register(email, s);
+        String token = loginAsCustomer(email, s);
         mvc.perform(get("/api/admin/books").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
         var account = accounts.findByEmail(email).orElseThrow();
@@ -203,7 +215,7 @@ public class CommerceApiTest {
         List<Long> ids = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
             String email = UUID.randomUUID() + "@example.test";
-            register(email, new MockHttpSession());
+            loginAsCustomer(email, new MockHttpSession());
             long id = accounts.findByEmail(email).orElseThrow().getId();
             ids.add(id);
             cartService.change(id, bookId, 1, true);
@@ -238,7 +250,7 @@ public class CommerceApiTest {
     void userProfileManagementAndOrderHistoryAndCancel() throws Exception {
         var s = new MockHttpSession();
         String email = UUID.randomUUID() + "@example.test";
-        String token = register(email, s);
+        String token = loginAsCustomer(email, s);
 
         // 1. Update Profile
         mvc.perform(put("/api/auth/profile").header("Authorization", "Bearer " + token)

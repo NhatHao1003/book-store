@@ -58,6 +58,7 @@ class TrackingApiTest {
         var account = new Account();
         account.setFullName("Tracking customer");
         account.setEmail("tracking-" + UUID.randomUUID() + "@example.test");
+        account.setPhone("0901234567");
         account.setRole("CUSTOMER");
         account.setStatus("ACTIVE");
         account.setPasswordHash("!disabled");

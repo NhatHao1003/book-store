@@ -26,10 +26,13 @@ public class Account {
     @NotBlank
     @Email
     @Size(max = 255)
-    @Column(unique = true)
+    @Column(nullable = false, unique = true, length = 255)
     private String email;
 
-    @Size(max = 20)
+    @NotBlank
+    @Pattern(regexp = "0[0-9]{9}")
+    @Size(max = 255)
+    @Column(nullable = false, length = 255)
     private String phone;
 
     @Size(max = 1000)
@@ -38,20 +41,44 @@ public class Account {
 
     @NotBlank
     @Size(max = 255)
-    @Column(name = "password_hash")
+    @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
     @NotBlank
+    @Pattern(regexp = "CUSTOMER|ADMIN")
     @Size(max = 32)
-    @Column(length = 32)
+    @Column(nullable = false, length = 32)
     private String role;
 
     @NotBlank
+    @Pattern(regexp = "PENDING_VERIFICATION|ACTIVE|BLOCKED")
     @Size(max = 32)
-    @Column(length = 32)
+    @Column(nullable = false, length = 32)
     private String status;
 
-    @Min(0)
-    @Column(name = "token_version")
+    @PositiveOrZero
+    @Column(name = "token_version", nullable = false)
     private long tokenVersion;
+
+    @Size(max = 255)
+    @Column(name = "verification_otp_hash", length = 255)
+    private String verificationOtpHash;
+
+    @Column(name = "verification_otp_expires_at")
+    private Instant verificationOtpExpiresAt;
+
+    @Column(name = "verification_last_sent_at")
+    private Instant verificationLastSentAt;
+
+    @Min(0)
+    @Max(5)
+    @Column(name = "verification_attempts", nullable = false)
+    private int verificationAttempts;
+
+    @Column(name = "verification_send_window_started_at")
+    private Instant verificationSendWindowStartedAt;
+
+    @Min(0)
+    @Column(name = "verification_send_count", nullable = false)
+    private int verificationSendCount;
 }

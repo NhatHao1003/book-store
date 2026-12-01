@@ -10,6 +10,7 @@ import CheckoutSuccessPage from './pages/account/CheckoutSuccessPage';
 import AccountPage from './pages/account/AccountPage';
 import FavoritesPage from './pages/public/FavoritesPage';
 import AuthPage from './pages/public/AuthPage';
+import VerifyEmailPage from './pages/public/VerifyEmailPage';
 import AuthBootstrap from './components/common/AuthBootstrap';
 import CartStatus from './components/common/CartStatus';
 import RouteScroll from './components/common/RouteScroll';
@@ -72,6 +73,10 @@ export default function App() {
                 registerMode
               />
             }
+          />
+          <Route
+            path="/verify-email"
+            element={<VerifyEmailPage />}
           />
           <Route
             path="/books/:id"

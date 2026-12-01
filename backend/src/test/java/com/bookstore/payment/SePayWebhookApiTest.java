@@ -86,7 +86,7 @@ class SePayWebhookApiTest {
     @Test
     void fullyDiscountedSepayRollsBackVoucherStockAndCart() {
         var account=new Account(); account.setFullName("Buyer"); account.setEmail(UUID.randomUUID()+"@test.local");
-        account.setRole("CUSTOMER"); account.setStatus("ACTIVE"); account.setPasswordHash("!test"); accounts.saveAndFlush(account);
+        account.setPhone("0901234567"); account.setRole("CUSTOMER"); account.setStatus("ACTIVE"); account.setPasswordHash("!test"); accounts.saveAndFlush(account);
         var category=new Category(); category.setName("Zero total "+UUID.randomUUID()); category.setSlug(UUID.randomUUID().toString()); categories.saveAndFlush(category);
         var book=new Book(); book.setTitle("Free book"); book.setCategory(category); book.setStatus("ACTIVE"); book.setStock(2);
         book.setPrice(new BigDecimal("500000")); book.setOriginalPrice(book.getPrice()); book.setCoverUrl(""); books.saveAndFlush(book);
@@ -106,6 +106,7 @@ class SePayWebhookApiTest {
         var account = new Account();
         account.setFullName("Buyer");
         account.setEmail(UUID.randomUUID() + "@example.test");
+        account.setPhone("0901234567");
         account.setRole("CUSTOMER");
         account.setStatus("ACTIVE");
         account.setPasswordHash("!test");

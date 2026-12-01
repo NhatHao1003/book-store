@@ -7,7 +7,7 @@ Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API d�
 
 1. Dùng database MariaDB 11.8.9 `ecobook_db` đã được khởi tạo. [database.sql](database.sql) hiện gồm schema nghiệp vụ, 84 sách mẫu và bảng `book_search_vectors` rỗng. Chỉ dùng khi chuẩn bị database mới có thể xóa dữ liệu: **đây là script reset**, gồm đơn/tài khoản và vector nếu đã tồn tại. Không chạy lại khi chỉ cập nhật chức năng tìm kiếm; backend không tự chạy SQL này.
 2. Sao chép `.env.example` thành `.env` trong `backend`, điền `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và `JWT_SECRET` (ngẫu nhiên ít nhất 32 byte). `application.yml` nạp `.env` khi chạy từ thư mục `backend`; không cần plugin IntelliJ. Dùng cú pháp Java properties: không bọc giá trị bằng dấu nháy, viết `\\` cho một dấu `\`. Có thể ghi đè bằng environment hoặc `application.properties` local được ignore. Giữ cấu hình DB/JWT đang dùng; không có khóa JWT mặc định dùng chung.
-3. Database mới: từ thư mục gốc repository, dùng MariaDB CLI chạy `SOURCE backend/scripts/bootstrap.sql;` (có reset, chỉ dùng DB mới). Script chạy V2–V7 đúng thứ tự, tài khoản V6 trước review V7. Database đang dùng: backup, chạy migration còn thiếu, bắt buộc V5 cho giỏ; V6/V7 là dữ liệu demo, kiểm tra báo cáo xung đột trước khi dùng. Không nhập trực tiếp export book_reviews.sql. Backend không tự chạy migration. Từ backend chạy `mvn spring-boot:run` hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
+3. Database mới: từ thư mục gốc repository, dùng MariaDB CLI chạy `SOURCE backend/scripts/bootstrap.sql;` (có reset, chỉ dùng DB mới). Schema nền đã có các cột xác minh email hiện tại. Database đang dùng: backup, chạy migration còn thiếu, bắt buộc V5 cho giỏ; trước backend mới chạy `account-verification-preflight.sql`, xử lý mọi ID được báo rồi chạy V12. V6/V7 là dữ liệu demo, kiểm tra báo cáo xung đột trước khi dùng. Không nhập trực tiếp export book_reviews.sql. Backend không tự chạy migration. Từ backend chạy `mvn spring-boot:run` hoặc `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
 4. Chạy `npm.cmd install` rồi `npm.cmd run dev` trong `frontend`; Vite proxy `/api` và `/files` sang `localhost:8082`. Dùng nhất quán một hostname frontend để giữ cookie phiên. Nếu đổi cổng backend, đặt `API_PROXY_TARGET=http://localhost:PORT_MOI` cho Vite.
 
 Backend mặc định kết nối `localhost:3306/ecobook_db`, không tạo/chỉnh schema (`ddl-auto=validate`, SQL init off). Env có thể thay đổi: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (tối thiểu 32 byte), `PORT`, `FRONTEND_ORIGINS`, `COOKIE_SECURE`.
@@ -30,7 +30,9 @@ Baseline có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 
 | PUT/DELETE | `/api/books/{id}/reviews/me` | Sửa/xóa review của chính mình; sửa cần version |
 | GET | `/api/admin/reviews` | ADMIN, danh sách kiểm duyệt |
 | PUT | `/api/admin/reviews/{id}/moderation` | ADMIN; status, reason, version |
-| POST | `/api/auth/register` | fullName/email/phone/password/confirmPassword → JWT + user CUSTOMER |
+| POST | `/api/auth/register` | fullName/email/phone/password/confirmPassword → 201 `PENDING_VERIFICATION`, không JWT |
+| POST | `/api/auth/verify-email` | token lấy từ fragment liên kết → xác minh một lần, không JWT |
+| POST | `/api/auth/resend-verification` | email → 202 cùng nội dung phản hồi không tiết lộ trạng thái tài khoản |
 | POST | `/api/auth/login` | email/password → JWT + user |
 | GET | `/api/auth/me` | Bearer JWT, không trả hash |
 | POST | `/api/auth/logout` | Thu hồi mọi token hiện hành của tài khoản, invalidate session |
@@ -43,13 +45,31 @@ Baseline có 84 sách, 6 thể loại, 67 tác giả, 9 NXB, 4 mã giảm giá, 
 | POST | `/api/orders` | CUSTOMER, checkout COD; header Idempotency-Key |
 | GET | `/api/orders/{id}` | CUSTOMER; chỉ đơn của mình |
 
-Mọi request ghi phải có `X-Requested-With: XMLHttpRequest`; frontend tự gắn. JWT trong Authorization, cookie chỉ dùng giỏ; CORS chỉ cho origin đã cấu hình. Cookie không được dùng để xác thực tài khoản. Login giữ giỏ và đổi session ID. Rate limit login/register 20 lần/10 phút/IP, một instance.
+Mọi request ghi phải có `X-Requested-With: XMLHttpRequest`; frontend tự gắn. JWT trong Authorization, cookie chỉ dùng giỏ; CORS chỉ cho origin đã cấu hình. Cookie không được dùng để xác thực tài khoản. Login giữ giỏ và đổi session ID. Rate limit login/register/verify/resend là 20 lần/10 phút/IP, một instance.
+
+### Đăng ký và xác minh email
+
+Local/test mặc định `MAIL_ENABLED=false`; backend vẫn không trả token hoặc tự kích hoạt tài khoản.
+Để gửi thư, cấu hình các biến môi trường `MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FRONTEND_BASE_URL`. URL frontend được lấy
+từ cấu hình máy chủ (không lấy từ Host header), dùng HTTPS ngoài localhost. SMTP có timeout
+5 giây; gửi bất đồng bộ qua executor một worker/queue 100. Lỗi gửi và queue đầy không rollback
+tài khoản. OTP 6 chữ số được băm bằng password encoder, hiệu lực 1 phút, tối đa 5 lần nhập sai;
+gửi lại chờ 60 giây và giới hạn 5 lần/giờ. Chưa có outbox/retry bền vững khi tiến trình dừng.
+
+POST `/api/auth/register` chuẩn hóa tên/email/phone, tạo CUSTOMER `PENDING_VERIFICATION` và
+không trả JWT. Email trùng ở mọi role/trạng thái trả `409 EMAIL_EXISTS`; database UNIQUE(email)
+vẫn là chốt chống race. Đăng nhập kiểm tra mật khẩu trước, sau đó trả `403 EMAIL_NOT_VERIFIED`
+cho tài khoản chờ; tài khoản BLOCKED giữ lỗi cũ. Trang verify chỉ POST khi người dùng bấm nút,
+không xác minh qua GET hoặc tự đăng nhập. V13 vô hiệu hóa link cũ nhưng giữ nguyên trạng thái
+PENDING_VERIFICATION; các tài khoản này có thể yêu cầu OTP mới. Admin có thể lọc tài khoản chờ
+nhưng không được mở khóa/kích hoạt chúng. Tài khoản ACTIVE/BLOCKED cũ tiếp tục hoạt động theo trạng thái hiện tại.
 
 `POST /api/orders`: receiverName, receiverPhone, email, shippingAddress, note, paymentMethod=`COD`, promotionCode tùy chọn. Không nhận giá/tổng từ client. Key 16–80 ký tự chữ/số/gạch nối, duy nhất theo account; gửi lại cùng key trả đơn cũ, không trừ kho lần nữa. Frontend giữ cùng key khi thử lại sau lỗi. Snapshot tên/giá và lịch sử PENDING được lưu cùng transaction. Hết tồn/hết lượt mã rollback; giỏ chỉ xóa sau commit. Đồng thời dùng khóa theo thứ tự ID và update kho có điều kiện.
 
 Mã seed `ECO10`: giảm 10%, tối đa 30.000₫ từ 150.000₫; `SACH20K`: giảm 20.000₫ từ 200.000₫. `HETHAN` và `HETLUOT` để kiểm tra lỗi. Ngày hiệu lực tính theo thời điểm chạy seed. `flash_sales` được giữ từ dữ liệu gốc nhưng chưa áp giá flash theo thời gian; API dùng `books.price` làm giá bán chính thức.
 
-Đã có chatbot, tìm kiếm ngữ nghĩa, quản trị sách/tài khoản/đơn hàng, thông tin AI, analytics và đánh giá sách/kiểm duyệt. Xem [hướng dẫn Admin](ADMIN_GUIDE.md), [luồng ngữ nghĩa](SEMANTIC_SEARCH.md), [Tracking.md](../Tracking.md), [BOOK_REVIEWS_GUIDE.md](../BOOK_REVIEWS_GUIDE.md). Chưa có email/SMTP, thanh toán online, quản lý đổi quyền hoặc nhiều instance/session phân tán.
+Đã có chatbot, tìm kiếm ngữ nghĩa, xác minh email đăng ký, quản trị sách/tài khoản/đơn hàng, thông tin AI, analytics và đánh giá sách/kiểm duyệt. Xem [hướng dẫn Admin](ADMIN_GUIDE.md), [luồng ngữ nghĩa](SEMANTIC_SEARCH.md), [Tracking.md](../Tracking.md), [BOOK_REVIEWS_GUIDE.md](../BOOK_REVIEWS_GUIDE.md). Chưa có thanh toán online, quản lý đổi quyền hoặc nhiều instance/session phân tán.
 
 ## Tìm kiếm kết hợp từ khóa và ngữ nghĩa
 

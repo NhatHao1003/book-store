@@ -46,7 +46,7 @@ class PromotionApiTest {
     }
     long account() {
         var a=new Account(); a.setFullName("Buyer"); a.setEmail(UUID.randomUUID()+"@example.test");
-        a.setPasswordHash("!test"); a.setRole("CUSTOMER"); a.setStatus("ACTIVE"); return accounts.save(a).getId();
+        a.setPhone("0901234567"); a.setPasswordHash("!test"); a.setRole("CUSTOMER"); a.setStatus("ACTIVE"); return accounts.save(a).getId();
     }
     Promotion promotion(String code,int min) {
         var p=new Promotion(); p.setCode(code); p.setName(code); p.setDiscountType("PERCENT"); p.setDiscountValue(BigDecimal.TEN);

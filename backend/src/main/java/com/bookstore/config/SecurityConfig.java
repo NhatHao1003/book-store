@@ -55,6 +55,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/ping", "/api/auth/register", "/api/auth/login", "/actuator/health",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/verify-email", "/api/auth/resend-verification")
+                        .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/sepay/ipn").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/recommendations").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/books/*/reviews/me").authenticated()

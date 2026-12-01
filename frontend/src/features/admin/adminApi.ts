@@ -10,7 +10,7 @@ export async function saveAdminBook(id: number | null, body: BookWriteRequest) {
   return id === null ? (await axiosClient.post<BookDetail>('/admin/books', body)).data : (await axiosClient.put<BookDetail>(`/admin/books/${id}`, body)).data;
 }
 export async function getAdminAccounts(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<AccountRow>>('/admin/accounts', { params, signal })).data; }
-export async function setAccountStatus(id: number, status: AccountRow['status']) { return (await axiosClient.put<AccountRow>(`/admin/accounts/${id}/status`, { status })).data; }
+export async function setAccountStatus(id: number, status: 'ACTIVE' | 'BLOCKED') { return (await axiosClient.put<AccountRow>(`/admin/accounts/${id}/status`, { status })).data; }
 export async function deleteAdminAccount(id: number) { await axiosClient.delete(`/admin/accounts/${id}`); }
 export async function getAdminOrders(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<OrderRow>>('/admin/orders', { params, signal })).data; }
 export async function getAdminOrder(id: number) { return (await axiosClient.get<OrderDetail>(`/admin/orders/${id}`)).data; }

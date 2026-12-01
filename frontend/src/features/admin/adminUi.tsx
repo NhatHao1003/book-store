@@ -6,7 +6,7 @@ import type { ListParams } from './adminTypes';
 export const orderLabels: Record<string, string> = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', SHIPPING: 'Đang giao', DELIVERED: 'Hoàn tất', CANCELLED: 'Đã hủy' };
 export const promotionLabels: Record<string, string> = { DISABLED: 'Đã tắt', UPCOMING: 'Chưa bắt đầu', EXPIRED: 'Đã hết hạn', EXHAUSTED: 'Hết lượt', ACTIVE: 'Hoạt động' };
 export function StatusBadge({ status }: { status: string }) {
-  const labels: Record<string, string> = { ...orderLabels, ...promotionLabels, INACTIVE: 'Ngừng bán', BLOCKED: 'Đã khóa', PAID: 'Đã thanh toán', UNPAID: 'Chưa thanh toán' };
+  const labels: Record<string, string> = { ...orderLabels, ...promotionLabels, PENDING_VERIFICATION: 'Chờ xác minh', INACTIVE: 'Ngừng bán', BLOCKED: 'Đã khóa', PAID: 'Đã thanh toán', UNPAID: 'Chưa thanh toán' };
   return <span className={`admin-badge admin-badge-${status.toLowerCase()}`}>{labels[status] ?? status}</span>;
 }
 export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '—';

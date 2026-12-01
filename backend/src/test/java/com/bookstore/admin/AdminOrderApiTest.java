@@ -90,6 +90,7 @@ class AdminOrderApiTest {
         var admin = new Account();
         admin.setFullName("Admin");
         admin.setEmail(UUID.randomUUID() + "@test.local");
+        admin.setPhone("0901234567");
         admin.setRole("ADMIN");
         admin.setStatus("ACTIVE");
         admin.setPasswordHash("!test");
@@ -272,7 +273,7 @@ class AdminOrderApiTest {
     void concurrentLastVoucherUseAllowsOneOrder() throws Exception {
         var p=promotions.findByCode(promo).orElseThrow(); p.setUsageLimit(2); promotions.saveAndFlush(p);
         var other=new Account(); other.setFullName("Other"); other.setEmail(UUID.randomUUID()+"@test.local");
-        other.setRole("CUSTOMER"); other.setStatus("ACTIVE"); other.setPasswordHash("!test"); accounts.saveAndFlush(other);
+        other.setPhone("0901234567"); other.setRole("CUSTOMER"); other.setStatus("ACTIVE"); other.setPasswordHash("!test"); accounts.saveAndFlush(other);
         cartService.change(buyerId,bookId,1,true); cartService.change(other.getId(),bookId,1,true);
         long before=orders.count();
         var pool=Executors.newFixedThreadPool(2); var start=new CountDownLatch(1);

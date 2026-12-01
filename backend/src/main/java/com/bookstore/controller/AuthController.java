@@ -20,14 +20,21 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(Authentication current, @Valid @RequestBody RegisterRequest r,
-            HttpServletRequest request) {
+    public RegistrationResponse register(Authentication current, @Valid @RequestBody RegisterRequest r) {
         if (current != null)
             throw new BusinessException(409, "ALREADY_AUTHENTICATED", "Bạn đã đăng nhập.");
-        var result = auth.register(r);
-        if (request.getSession(false) != null)
-            request.changeSessionId();
-        return result;
+        return auth.register(r);
+    }
+
+    @PostMapping("/verify-email")
+    public VerificationResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        return auth.verifyEmail(request);
+    }
+
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public VerificationResponse resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        return auth.resendVerification(request);
     }
 
     @PostMapping("/login")

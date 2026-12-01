@@ -54,7 +54,7 @@ class BookReviewApiTest {
     }
     Account account(String name, String role) {
         var a = new Account(); a.setFullName(name); a.setEmail(UUID.randomUUID() + "@example.test");
-        a.setRole(role); a.setStatus("ACTIVE"); a.setPasswordHash("!test"); return accounts.saveAndFlush(a);
+        a.setPhone("0901234567"); a.setRole(role); a.setStatus("ACTIVE"); a.setPasswordHash("!test"); return accounts.saveAndFlush(a);
     }
     RequestPostProcessor as(Account user) {
         return authentication(new UsernamePasswordAuthenticationToken(user.getId(), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole()))));

@@ -48,6 +48,7 @@ class SecurityErrorDispatchTest {
         var admin = new Account();
         admin.setFullName("Admin test");
         admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPhone("0901234567");
         admin.setPasswordHash("!test");
         admin.setRole("ADMIN");
         admin.setStatus("ACTIVE");
