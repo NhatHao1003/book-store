@@ -335,9 +335,17 @@ CREATE TABLE accounts (
  phone VARCHAR(255) NOT NULL, address VARCHAR(1000) NULL,
  password_hash VARCHAR(255) NOT NULL, role VARCHAR(32) NOT NULL DEFAULT 'CUSTOMER',
  status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE', token_version BIGINT NOT NULL DEFAULT 0,
+ verification_otp_hash VARCHAR(255) NULL,
+ verification_otp_expires_at DATETIME(6) NULL, verification_last_sent_at DATETIME(6) NULL,
+ verification_attempts INT NOT NULL DEFAULT 0,
+ verification_send_window_started_at DATETIME(6) NULL,
+ verification_send_count INT NOT NULL DEFAULT 0,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  CONSTRAINT chk_account_role CHECK(role IN ('CUSTOMER','ADMIN')),
- CONSTRAINT chk_account_status CHECK(status IN ('ACTIVE','BLOCKED'))
+ CONSTRAINT chk_account_status CHECK(status IN ('PENDING_VERIFICATION','ACTIVE','BLOCKED')),
+ CONSTRAINT chk_account_token_version CHECK(token_version >= 0),
+ CONSTRAINT chk_account_verification_attempts CHECK(verification_attempts BETWEEN 0 AND 5),
+ CONSTRAINT chk_account_verification_send_count CHECK(verification_send_count >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE promotions (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, code VARCHAR(50) NOT NULL UNIQUE,

@@ -71,6 +71,7 @@ Nếu đã clone repository: lưu các chỉnh sửa đang làm trước khi `gi
 | `V5__persistent_carts.sql` | Tạo carts, cart_items và chứng từ gộp giỏ | Bắt buộc cho giỏ mới. |
 | `V6__customer_accounts.sql` | Dữ liệu customer_accounts.sql, bổ sung tài khoản thiếu | Trước V7; không ghi đè tài khoản cũ. |
 | `V7__book_review_data.sql` | Dữ liệu book_reviews.sql, tính lại rating/count | Sau V4 và V6; giữ review đã có. |
+| `V12__account_email_verification.sql` | Thêm trạng thái chờ xác minh và metadata token; không đổi tài khoản ACTIVE/BLOCKED hiện có | Bắt buộc trước khi nâng cấp backend trên DB hiện hữu; chạy preflight trước. |
 
 Các migration nằm tại `backend/src/main/resources/db/migration/`; seed nằm tại `backend/src/main/resources/db/seed/`. `V1__book_search_vectors.sql` phục vụ vector đời trước; schema nền đã có bảng tương ứng, không cần chạy V1 lại khi chỉ nâng cấp tracking/review.
 
@@ -93,6 +94,8 @@ SOURCE backend/scripts/bootstrap.sql;
 
 Không cần chạy thêm `book-store.sql`: đây là bản SQL nền khác ở gốc; dùng thống nhất `backend/database.sql` cho hướng dẫn này. Tài khoản DB cần quyền tạo/đổi bảng khi chạy migration; backend cần quyền đọc/ghi dữ liệu sau đó.
 
+Database mới cài từ `backend/database.sql` đã có schema xác minh email hiện tại; không chạy V12 thêm lần nữa trên schema mới.
+
 ### B. Máy đã có database từ nhánh tracking cũ
 
 Sao lưu database đang dùng. Không chạy `backend/database.sql` hoặc `book-store.sql` vì có lệnh reset. Mở MariaDB CLI từ thư mục gốc như trên, chọn tên DB khớp `DB_URL`:
@@ -107,6 +110,20 @@ SOURCE backend/src/main/resources/db/migration/V5__persistent_carts.sql;
 SOURCE backend/src/main/resources/db/migration/V6__customer_accounts.sql;
 SOURCE backend/src/main/resources/db/migration/V7__book_review_data.sql;
 ```
+
+Trước backend hỗ trợ xác minh email, chạy preflight chỉ đọc và migration mới trên database đang dùng:
+
+```sql
+SOURCE backend/scripts/account-verification-preflight.sql;
+-- Dừng nếu bất kỳ truy vấn kiểm tra nào trả về ID; xử lý dữ liệu thủ công trước.
+SOURCE backend/src/main/resources/db/migration/V12__account_email_verification.sql;
+```
+
+V12 là DDL MariaDB có implicit commit, không thể rollback nguyên khối. Sao lưu database, xác nhận
+constraint `chk_account_status` trong kết quả preflight và thực hiện từng `ALTER TABLE` theo thứ tự
+ghi trong migration. Migration tự bỏ qua việc thêm CHECK `token_version >= 0` nếu đã có điều kiện
+tương đương. Không chạy `database.sql` để nâng cấp. Các tài khoản ACTIVE/BLOCKED hiện có vẫn giữ
+trạng thái và không bị yêu cầu xác minh lại.
 
 V4 không thay thế review mới đã tồn tại; chạy lại sẽ tính lại aggregate và tăng version sách. Chạy theo quy trình nâng cấp khi ứng dụng ngừng ghi, không chạy seed đồng thời với người dùng sửa review. Sau đó restart backend. **Trọng số và sách nổi bật không cần migration riêng ngoài bảng V3.**
 
@@ -178,6 +195,17 @@ Thay `JWT_SECRET` bằng secret ngẫu nhiên ít nhất 32 byte. `.env` đượ
 
 Muốn tạo admin đầu tiên, bổ sung `ADMIN_EMAIL` và `ADMIN_PASSWORD` riêng (ít nhất 8 ký tự) trước startup. Chỉ tạo khi email chưa tồn tại; không tự nâng quyền hoặc đổi mật khẩu tài khoản có sẵn. Không có tài khoản admin mặc định. Đăng ký CUSTOMER mới trên giao diện để thử đặt hàng/review.
 
+Đăng ký CUSTOMER mới tạo tài khoản `PENDING_VERIFICATION`, chưa đăng nhập và chưa gộp giỏ.
+Để gửi thư, bật `MAIL_ENABLED=true` và cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FRONTEND_BASE_URL` qua biến môi trường hoặc file `.env`
+local (không commit thông tin SMTP). Mặc định mail tắt; bật mail bắt buộc dùng HTTPS, ngoại trừ
+localhost khi phát triển. OTP gồm 6 chữ số, hiệu lực 1 phút, tối đa 5 lần nhập sai; gửi lại
+chờ 60 giây và giới hạn 5 email mỗi giờ.
+Lỗi SMTP hoặc hàng đợi đầy không hoàn tác đăng ký; gửi lại sau cooldown để phục hồi. Chưa có
+outbox/retry bền vững nên sự kiện mail có thể mất nếu tiến trình dừng trước khi gửi.
+Người dùng nhập OTP tại `/verify-email`, sau đó tự đăng nhập; giỏ khách chỉ gộp qua luồng đăng
+nhập hiện có. Đăng ký trùng email trả 409 và không đổi mật khẩu tài khoản đang chờ.
+
 ```powershell
 mvn spring-boot:run
 # Hoặc trên Windows, tự tìm Maven PATH/IntelliJ và clean trước run:
@@ -213,6 +241,7 @@ Mở URL Vite hiển thị (thường `http://localhost:5173`). Vite proxy `/api
 4. Admin mở `/admin/analytics`, chọn đúng khoảng ngày UTC+7; so sánh số lượt và điểm theo công thức. Số đếm tracking là quan sát hành vi, không thay dữ liệu đơn chính thức.
 5. Mở `/books/1`, xem review/summary; dùng CUSTOMER tạo, sửa, xóa review. Người chưa mua vẫn được đánh giá. Nhãn đã mua chỉ dựa vào đơn DELIVERED chứa đúng sách của đúng tài khoản.
 6. Admin mở `/admin/reviews`, ẩn/khôi phục review; kiểm tra tổng số review và rating ở chi tiết/card cập nhật. Sửa một review đã ẩn không tự công khai lại.
+7. Thử đăng ký bằng hộp thư kiểm thử SMTP: xác minh bằng nút trên trang liên kết, rồi đăng nhập. Không dùng tài khoản thật khi chưa có yêu cầu gửi thư.
 
 ## 6. Kiểm thử và vị trí code
 

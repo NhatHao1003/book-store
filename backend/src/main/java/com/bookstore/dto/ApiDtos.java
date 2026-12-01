@@ -5,6 +5,7 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 public final class ApiDtos {
     public record AvailableVoucher(Long id,String code,String name,String discountType,BigDecimal discountValue,
@@ -27,12 +28,39 @@ public final class ApiDtos {
 
     public record RegisterRequest(@NotBlank @Size(max = 150) String fullName,
                                   @NotBlank @Email @Size(max = 255) String email,
-                                  @NotBlank @Pattern(regexp = "0\\d{9}") String phone,
+                                  @NotBlank @Pattern(regexp = "0[0-9]{9}") String phone,
                                   @NotBlank @Size(min = 6, max = 72) String password,
-                                  @NotBlank String confirmPassword) {
+                                  @NotBlank @Size(min = 6, max = 72) String confirmPassword) {
+        public RegisterRequest {
+            fullName = fullName == null ? null : fullName.trim();
+            email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+            phone = phone == null ? null : phone.trim();
+        }
     }
 
     public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {
+        public LoginRequest {
+            email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    public record RegistrationResponse(String status, String message) {
+    }
+
+    public record VerifyEmailRequest(@NotBlank @Email @Size(max = 255) String email,
+                                     @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {
+        public VerifyEmailRequest {
+            email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    public record VerificationResponse(String message) {
+    }
+
+    public record ResendVerificationRequest(@NotBlank @Email @Size(max = 255) String email) {
+        public ResendVerificationRequest {
+            email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        }
     }
 
     public record AccountResponse(Long id, String fullName, String email, String phone, String address, String role) {
@@ -82,12 +110,17 @@ public final class ApiDtos {
     }
 
     public record UpdateProfileRequest(@NotBlank @Size(max = 150) String fullName,
-                                       @NotBlank @Pattern(regexp = "0\\d{9}") String phone,
+                                       @NotBlank @Pattern(regexp = "0[0-9]{9}") String phone,
                                        @Size(max = 1000) String address) {
+        public UpdateProfileRequest {
+            fullName = fullName == null ? null : fullName.trim();
+            phone = phone == null ? null : phone.trim();
+            address = address == null ? null : address.trim();
+        }
     }
 
     public record ChangePasswordRequest(@NotBlank String currentPassword,
                                         @NotBlank @Size(min = 6, max = 72) String newPassword,
-                                        @NotBlank String confirmPassword) {
+                                        @NotBlank @Size(min = 6, max = 72) String confirmPassword) {
     }
 }

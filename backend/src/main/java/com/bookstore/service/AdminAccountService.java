@@ -36,7 +36,7 @@ public class AdminAccountService {
 
     @Transactional(readOnly=true)
     public PageResponse<AccountRow> list(String q,String status,Pageable page) {
-        if(status!=null && !Set.of("ACTIVE","BLOCKED").contains(status)) throw new BusinessException(400,"INVALID_STATUS","Trạng thái không hợp lệ.");
+        if(status!=null && !Set.of("PENDING_VERIFICATION","ACTIVE","BLOCKED").contains(status)) throw new BusinessException(400,"INVALID_STATUS","Trạng thái không hợp lệ.");
         return AdminDtos.page(accounts.findAll((root,query,cb)-> {
             var conditions=new ArrayList<jakarta.persistence.criteria.Predicate>();
             conditions.add(cb.equal(root.get("role"),"CUSTOMER"));
@@ -54,6 +54,8 @@ public class AdminAccountService {
         if(!Set.of("ACTIVE","BLOCKED").contains(status)) throw new BusinessException(400,"INVALID_STATUS","Trạng thái không hợp lệ.");
         var account=accounts.lockById(id).orElseThrow(()->new BusinessException(404,"ACCOUNT_NOT_FOUND","Không tìm thấy tài khoản."));
         if(!"CUSTOMER".equals(account.getRole())) throw new BusinessException(403,"FORBIDDEN","Chỉ quản lý tài khoản khách hàng.");
+        if("PENDING_VERIFICATION".equals(account.getStatus()))
+            throw new BusinessException(409,"EMAIL_NOT_VERIFIED","Không thể thay đổi trạng thái trước khi email được xác minh.");
         if(!status.equals(account.getStatus())) {
             if("BLOCKED".equals(status)) account.setTokenVersion(account.getTokenVersion() + 1);
             account.setStatus(status);

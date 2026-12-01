@@ -14,7 +14,7 @@ export interface BookWriteRequest {
 export interface BookDetail extends BookWriteRequest { id: number; author: string | null; category: string | null }
 export interface Option { id: number; name: string }
 export interface CatalogOptions { categories: Option[]; authors: Option[]; publishers: Option[] }
-export interface AccountRow { id: number; fullName: string; email: string; phone: string; address: string | null; status: 'ACTIVE' | 'BLOCKED' }
+export interface AccountRow { id: number; fullName: string; email: string; phone: string; address: string | null; status: 'PENDING_VERIFICATION' | 'ACTIVE' | 'BLOCKED' }
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'DELIVERED' | 'CANCELLED';
 export interface OrderRow { id: number; code: string; receiverName: string; total: number; status: OrderStatus; paymentStatus: string; paymentMethod: string; createdAt: string }
 export interface OrderItem { bookId: number; bookTitle: string; unitPrice: number; quantity: number; lineTotal: number }

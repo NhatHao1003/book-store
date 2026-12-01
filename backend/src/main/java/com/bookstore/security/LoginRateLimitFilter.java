@@ -30,7 +30,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
                                     FilterChain chain) throws ServletException, IOException {
         if ("POST".equals(req.getMethod()) &&
-                Set.of("/api/auth/login", "/api/auth/register").contains(req.getRequestURI()) &&
+                Set.of("/api/auth/login", "/api/auth/register", "/api/auth/verify-email",
+                        "/api/auth/resend-verification").contains(req.getRequestURI()) &&
                 !allowed(req.getRemoteAddr())) {
             res.setStatus(429);
             res.setHeader("Retry-After", "600");

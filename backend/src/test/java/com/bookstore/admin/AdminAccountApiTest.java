@@ -71,6 +71,26 @@ class AdminAccountApiTest {
                 .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isForbidden());
     }
 
+    @Test void pendingVerificationCanBeListedButNeverActivatedByAdmin() throws Exception {
+        var pending = account("CUSTOMER");
+        pending.setStatus("PENDING_VERIFICATION");
+        pending.setVerificationOtpHash("a".repeat(60));
+        pending.setVerificationOtpExpiresAt(Instant.now().plusSeconds(60));
+        accounts.saveAndFlush(pending);
+
+        mvc.perform(get("/api/admin/accounts").param("status", "PENDING_VERIFICATION")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].status").value("PENDING_VERIFICATION"));
+        mvc.perform(put("/api/admin/accounts/" + pending.getId() + "/status")
+                        .with(user("admin").roles("ADMIN"))
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .contentType("application/json").content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+        assertEquals("PENDING_VERIFICATION", accounts.findById(pending.getId()).orElseThrow().getStatus());
+    }
+
     @Test void deletesUnusedCustomerAndInvalidatesOldJwt() throws Exception {
         var active = account("CUSTOMER");
         String token = jwt.issue(active.getId(), active.getTokenVersion());

@@ -37,6 +37,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 var token = jwt.decode(header.substring(7));
                 var account = accounts.findById(Long.parseLong(token.getSubject())).orElseThrow();
                 if (!"ACTIVE".equals(account.getStatus())) {
+                    if ("PENDING_VERIFICATION".equals(account.getStatus())) {
+                        write(res, 403, "EMAIL_NOT_VERIFIED", "Email chưa được xác minh.");
+                        return;
+                    }
                     write(res, 403, "ACCOUNT_BLOCKED", "Tài khoản đã bị khóa.");
                     return;
                 }
