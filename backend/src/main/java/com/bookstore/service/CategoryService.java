@@ -56,8 +56,8 @@ public class CategoryService {
 
     @Transactional
     public void delete(Integer id) {
-        var category=require(id);
-        if(books.countByCategoryId(id)>0) throw new BusinessException(409,"CATEGORY_IN_USE","Thể loại đang có sách liên kết, kể cả sách ngừng bán.");
+        var category=categories.lockById(id).orElseThrow(()->new BusinessException(404,"CATEGORY_NOT_FOUND","Không tìm thấy thể loại."));
+        if(books.countByCategoryId(id)>0) throw new BusinessException(409,"CATEGORY_IN_USE","Không thể xóa thể loại vì còn sách liên kết, bao gồm sách ngừng bán.");
         categories.delete(category);categories.flush();
     }
 

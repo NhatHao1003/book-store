@@ -195,7 +195,7 @@ public class CartService {
         var current = response(cart);
         if (current.count() == 0)
             throw new BusinessException(400, "EMPTY_CART", "Giỏ hàng đang trống.");
-        var promotion = promotions.find(code, false);
+        var promotion = promotions.find(code, true);
         var discount = promotions.discount(promotion, current.subtotal());
         cart.setPromotionCode(promotion.getCode());
         return new PromotionResponse(true, discount, "Đã áp dụng mã giảm giá.", response(cart));

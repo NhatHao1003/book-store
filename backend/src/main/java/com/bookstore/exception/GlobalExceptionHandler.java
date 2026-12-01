@@ -33,8 +33,42 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ProblemDetail conflict(Exception e) {
-        return problem(409, "DATA_CONFLICT", "Dữ liệu đã tồn tại hoặc đang được sử dụng.");
+    public ProblemDetail conflict(DataIntegrityViolationException e) {
+        var mapped = mapDeleteForeignKey(e);
+        return mapped != null ? mapped : problem(409, "DATA_CONFLICT", "Dữ liệu đã tồn tại hoặc đang được sử dụng.");
+    }
+
+    private ProblemDetail mapDeleteForeignKey(DataIntegrityViolationException e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (!(cause instanceof java.sql.SQLException sql)) continue;
+            String message = sql.getMessage() == null ? "" : sql.getMessage().toLowerCase(java.util.Locale.ROOT);
+            boolean deleteFk = sql.getErrorCode() == 1451
+                    || message.contains("cannot delete or update a parent row")
+                    || ("23503".equals(sql.getSQLState()) && message.contains("fk_"));
+            if (!deleteFk) continue;
+            if (message.contains("fk_books_categories")) {
+                return problem(409, "CATEGORY_IN_USE", "Không thể xóa thể loại vì còn sách liên kết, bao gồm sách ngừng bán.");
+            }
+            if (message.contains("fk_orders_promo")) {
+                return problem(409, "PROMOTION_IN_USE", "Không thể xóa khuyến mãi vì còn dữ liệu liên quan: đơn hàng.");
+            }
+            if (message.contains("fk_orders_account")) {
+                return problem(409, "ACCOUNT_IN_USE", "Không thể xóa tài khoản vì còn dữ liệu liên quan: đơn hàng.");
+            }
+            if (message.contains("fk_book_reviews_account") || message.contains("fk_review_account")) {
+                return problem(409, "ACCOUNT_IN_USE", "Không thể xóa tài khoản vì còn dữ liệu liên quan: đánh giá.");
+            }
+            if (message.contains("fk_carts_account")) {
+                return problem(409, "ACCOUNT_IN_USE", "Không thể xóa tài khoản vì còn dữ liệu liên quan: giỏ hàng.");
+            }
+            if (message.contains("fk_cart_merge_account")) {
+                return problem(409, "ACCOUNT_IN_USE", "Không thể xóa tài khoản vì còn dữ liệu liên quan: lịch sử gộp giỏ.");
+            }
+            if (message.contains("fk_history_actor")) {
+                return problem(409, "ACCOUNT_IN_USE", "Không thể xóa tài khoản vì còn dữ liệu liên quan: lịch sử đơn hàng.");
+            }
+        }
+        return null;
     }
 
     @ExceptionHandler(ConcurrencyFailureException.class)

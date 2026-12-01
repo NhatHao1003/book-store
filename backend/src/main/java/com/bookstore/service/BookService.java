@@ -112,7 +112,7 @@ public class BookService {
     private void write(Book book,BookWriteRequest r) {
         if(r.title().isBlank() || r.originalPrice().compareTo(r.price())<0) throw invalid();
         book.setTitle(r.title().trim());
-        book.setCategory(categories.findById(r.categoryId()).orElseThrow(this::invalid));
+        book.setCategory(categories.lockById(r.categoryId()).orElseThrow(this::invalid));
         book.setAuthor(r.authorId()==null?null:authors.findById(r.authorId()).orElseThrow(this::invalid));
         book.setPublisher(r.publisherId()==null?null:publishers.findById(r.publisherId()).orElseThrow(this::invalid));
         book.setPrice(r.price()); book.setOriginalPrice(r.originalPrice()); book.setStock(r.stock()); book.setCoverUrl(r.coverUrl());

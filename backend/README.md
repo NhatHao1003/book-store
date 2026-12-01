@@ -1,3 +1,4 @@
+
 # EcoBook REST API
 
 Java 21, Spring Boot 3.5.13, Spring Security 6, Spring Data JPA, MariaDB. API dùng DTO/ProblemDetail; Swagger tại `/swagger-ui.html`.

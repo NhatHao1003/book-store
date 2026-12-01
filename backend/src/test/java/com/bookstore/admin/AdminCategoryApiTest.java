@@ -54,7 +54,14 @@ class AdminCategoryApiTest {
                 .andExpect(jsonPath("$.items[0].name").value("Movies "+suffix))
                 .andExpect(jsonPath("$.items[0].bookCount").value(1));
         mvc.perform(delete("/api/admin/categories/"+id).with(user("admin").roles("ADMIN"))
-                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isConflict());
+                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CATEGORY_IN_USE"))
+                .andExpect(jsonPath("$.detail").value("Không thể xóa thể loại vì còn sách liên kết, bao gồm sách ngừng bán."));
+        assertTrue(books.existsById(book.getId()));
+        book.setStatus("ACTIVE"); books.saveAndFlush(book);
+        mvc.perform(delete("/api/admin/categories/"+id).with(user("admin").roles("ADMIN"))
+                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CATEGORY_IN_USE"));
         assertTrue(books.existsById(book.getId()));
     }
     @Test void rejectsDuplicateNameAndSlug() throws Exception {
@@ -74,12 +81,20 @@ class AdminCategoryApiTest {
             mvc.perform(post("/api/admin/categories").with(user("admin").roles("ADMIN"))
                     .header("X-Requested-With","XMLHttpRequest").contentType("application/json").content(payload)).andExpect(status().isBadRequest());
         mvc.perform(delete("/api/admin/categories/2147483647").with(user("admin").roles("ADMIN"))
-                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isNotFound());
+                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CATEGORY_NOT_FOUND"));
+        mvc.perform(delete("/api/admin/categories/1").header("X-Requested-With","XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/admin/categories/1").with(user("customer").roles("CUSTOMER"))
+                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isForbidden());
     }
     @Test void deletesEmptyCategory() throws Exception {
         String suffix=UUID.randomUUID().toString();int id=create("Delete "+suffix,"delete-"+suffix);
         mvc.perform(delete("/api/admin/categories/"+id).with(user("admin").roles("ADMIN"))
                 .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/admin/categories/"+id).with(user("admin").roles("ADMIN"))
+                .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CATEGORY_NOT_FOUND"));
         assertFalse(categories.existsById(id));
         var publicList=mvc.perform(get("/api/categories")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertFalse(publicList.contains("delete-"+suffix));

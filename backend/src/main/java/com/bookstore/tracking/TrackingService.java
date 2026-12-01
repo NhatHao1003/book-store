@@ -1,6 +1,7 @@
 package com.bookstore.tracking;
 
 import com.bookstore.exception.BusinessException;
+import com.bookstore.repository.AccountRepository;
 import com.bookstore.repository.BookRepository;
 import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ public class TrackingService {
     private static final Logger log = LoggerFactory.getLogger(TrackingService.class);
     private final ActivityEventRepository events;
     private final BookRepository books;
+    private final AccountRepository accounts;
     private final TransactionTemplate transaction;
     private final boolean enabled;
     private final int retentionDays;
@@ -27,12 +29,14 @@ public class TrackingService {
     private record Bucket(long minute, int count) {
     }
 
-    public TrackingService(ActivityEventRepository events, BookRepository books, PlatformTransactionManager manager,
+    public TrackingService(ActivityEventRepository events, BookRepository books, AccountRepository accounts,
+                           PlatformTransactionManager manager,
                            @Value("${app.tracking.enabled:false}") boolean enabled,
                            @Value("${app.tracking.retention-days:90}") int retentionDays,
                            @Value("${app.tracking.rate-limit-per-minute:120}") int limit) {
         this.events = events;
         this.books = books;
+        this.accounts = accounts;
         this.enabled = enabled;
         this.retentionDays = Math.max(1, retentionDays);
         this.limit = Math.max(1, limit);
@@ -120,7 +124,12 @@ public class TrackingService {
     public void safeRecord(ActivityEvent event) {
         if (!enabled) return;
         try {
-            transaction.executeWithoutResult(status -> events.saveAndFlush(event));
+            transaction.executeWithoutResult(status -> {
+                if (event.getAccountId() != null && accounts.lockById(event.getAccountId()).isEmpty()) {
+                    return;
+                }
+                events.saveAndFlush(event);
+            });
         } catch (RuntimeException e) {
             // MariaDB duplicate key=1062; H2=23505. Other integrity errors must remain observable.
             for (Throwable cause = e; cause != null; cause = cause.getCause())

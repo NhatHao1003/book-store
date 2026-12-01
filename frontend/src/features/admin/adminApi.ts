@@ -11,6 +11,7 @@ export async function saveAdminBook(id: number | null, body: BookWriteRequest) {
 }
 export async function getAdminAccounts(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<AccountRow>>('/admin/accounts', { params, signal })).data; }
 export async function setAccountStatus(id: number, status: AccountRow['status']) { return (await axiosClient.put<AccountRow>(`/admin/accounts/${id}/status`, { status })).data; }
+export async function deleteAdminAccount(id: number) { await axiosClient.delete(`/admin/accounts/${id}`); }
 export async function getAdminOrders(params: ListParams, signal?: AbortSignal) { return (await axiosClient.get<Page<OrderRow>>('/admin/orders', { params, signal })).data; }
 export async function getAdminOrder(id: number) { return (await axiosClient.get<OrderDetail>(`/admin/orders/${id}`)).data; }
 export async function transitionOrder(id: number, body: { expectedStatus: OrderStatus; targetStatus: OrderStatus; reason?: string }) { return (await axiosClient.put<OrderDetail>(`/admin/orders/${id}/status`, body)).data; }
@@ -25,3 +26,4 @@ export async function getAdminPromotion(id: number) { return (await axiosClient.
 export async function createAdminPromotion(body: PromotionCreateRequest) { return (await axiosClient.post<PromotionRow>('/admin/promotions', body)).data; }
 export async function updateAdminPromotion(id: number, body: PromotionUpdateRequest) { return (await axiosClient.put<PromotionRow>(`/admin/promotions/${id}`, body)).data; }
 export async function setPromotionStatus(id: number, active: boolean) { return (await axiosClient.put<PromotionRow>(`/admin/promotions/${id}/status`, { active })).data; }
+export async function deleteAdminPromotion(id: number) { await axiosClient.delete(`/admin/promotions/${id}`); }

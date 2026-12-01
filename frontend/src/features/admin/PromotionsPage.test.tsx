@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import PromotionsPage from './PromotionsPage';
 import { vietnamInput, vietnamInstant } from './PromotionEditor';
 import type { PromotionRow } from './adminTypes';
 
-const api = vi.hoisted(() => ({ getAdminPromotions: vi.fn(), getAdminPromotion: vi.fn(), createAdminPromotion: vi.fn(), updateAdminPromotion: vi.fn(), setPromotionStatus: vi.fn() }));
+const api = vi.hoisted(() => ({ getAdminPromotions: vi.fn(), getAdminPromotion: vi.fn(), createAdminPromotion: vi.fn(), updateAdminPromotion: vi.fn(), setPromotionStatus: vi.fn(), deleteAdminPromotion: vi.fn() }));
 vi.mock('./adminApi', () => api);
 const promotion: PromotionRow = { id: 8, code: 'READ10', name: 'Đọc mỗi ngày', discountType: 'PERCENT', discountValue: 10, minOrderValue: 200000, maxDiscountAmount: 50000, usageLimit: 100, usedCount: 9, startAt: '2026-12-01T02:00:00Z', endAt: '2026-12-31T02:00:00Z', active: true, status: 'UPCOMING' };
 let client: QueryClient;
 beforeEach(() => { vi.resetAllMocks(); const getStyle = window.getComputedStyle; vi.spyOn(window, 'getComputedStyle').mockImplementation(element => getStyle(element)); api.getAdminPromotions.mockResolvedValue({ items: [promotion], page: 0, size: 15, totalItems: 1, totalPages: 1 }); api.getAdminPromotion.mockResolvedValue(promotion); api.createAdminPromotion.mockResolvedValue(promotion); api.updateAdminPromotion.mockResolvedValue(promotion); api.setPromotionStatus.mockResolvedValue(promotion); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); });
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); });
-function page() { render(<QueryClientProvider client={client}><MemoryRouter><PromotionsPage /></MemoryRouter></QueryClientProvider>); }
+function page(path = '/admin/promotions') { render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><PromotionsPage /></MemoryRouter></QueryClientProvider>); }
 function fill(label: string, value: string) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
 
 it('creates a capped percentage voucher with Vietnam timestamps and only permitted fields', async () => {
@@ -94,4 +94,28 @@ it.each([
   fireEvent.submit(screen.getByRole('button', { name: 'Lưu khuyến mãi' }).closest('form')!);
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(api.updateAdminPromotion).not.toHaveBeenCalled();
+});
+
+it('requires confirmation to delete a promotion, keeps row on conflict, and steps back on final row', async () => {
+  api.deleteAdminPromotion.mockRejectedValueOnce(new Error('Không thể xóa khuyến mãi vì còn dữ liệu liên quan: đơn hàng.'));
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: 'Xóa READ10' }));
+  expect(api.deleteAdminPromotion).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hủy' }));
+  expect(api.deleteAdminPromotion).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Xóa READ10' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('đơn hàng');
+  expect(api.deleteAdminPromotion).toHaveBeenCalledWith(8, expect.anything());
+  expect(within(screen.getByRole('region', { name: 'Danh sách khuyến mãi' })).getByText('READ10')).toBeTruthy();
+
+  cleanup();
+  api.getAdminPromotions.mockImplementation(async ({ page }: { page: number }) => ({ items: page === 1 ? [promotion] : [], page, size: 15, totalItems: 16, totalPages: 2 }));
+  api.deleteAdminPromotion.mockResolvedValue(undefined);
+  page('/admin/promotions?page=1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Xóa READ10' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+  expect((await screen.findByRole('status')).textContent).toBe('Đã xóa khuyến mãi.');
+  await waitFor(() => expect(api.getAdminPromotions).toHaveBeenCalledWith(expect.objectContaining({ page: 0 }), expect.anything()));
 });

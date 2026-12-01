@@ -77,4 +77,6 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, Lo
     @Modifying
     @Query("delete from ActivityEvent e where e.createdAt < :cutoff")
     int deleteExpired(@Param("cutoff") Instant cutoff);
+
+    boolean existsByAccountId(Long accountId);
 }

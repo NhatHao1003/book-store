@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.*;
 import java.util.*;
 
 public interface BookReviewRepository extends JpaRepository<BookReview, Long> {
+    boolean existsByAccountId(Long accountId);
+
     Optional<BookReview> findByBookIdAndAccountId(Integer bookId, Long accountId);
     @Query("select r.bookId from BookReview r where r.id=:id")
     Optional<Integer> bookIdForReview(Long id);
