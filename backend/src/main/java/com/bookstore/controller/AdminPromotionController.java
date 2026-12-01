@@ -6,6 +6,7 @@ import com.bookstore.dto.ApiDtos.PageResponse;
 import com.bookstore.service.PromotionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -22,4 +23,10 @@ public class AdminPromotionController {
     public PromotionRow create(@Valid @RequestBody PromotionCreateRequest r) { return promotions.create(r); }
     @PutMapping("/{id}") public PromotionRow update(@PathVariable Long id,@Valid @RequestBody PromotionUpdateRequest r) { return promotions.update(id,r); }
     @PutMapping("/{id}/status") public PromotionRow status(@PathVariable Long id,@Valid @RequestBody PromotionStatusRequest r) { return promotions.setActive(id,r.active()); }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        promotions.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 }

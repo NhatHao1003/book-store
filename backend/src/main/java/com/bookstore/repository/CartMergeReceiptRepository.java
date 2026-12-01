@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 
 public interface CartMergeReceiptRepository extends JpaRepository<CartMergeReceipt, String> {
+    boolean existsByAccountId(Long accountId);
+
     @Modifying
     @Query(value = "INSERT INTO cart_merge_receipts(merge_key,account_id,request_hash,result,created_at) VALUES (:key,:accountId,:hash,:result,:createdAt)", nativeQuery = true)
     void insert(@Param("key") String key, @Param("accountId") Long accountId, @Param("hash") String hash,

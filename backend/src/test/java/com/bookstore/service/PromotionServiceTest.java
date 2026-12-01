@@ -1,6 +1,8 @@
 package com.bookstore.service;
 
 import com.bookstore.entity.Promotion;
+import com.bookstore.repository.CartRepository;
+import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.PromotionRepository;
 import com.bookstore.exception.BusinessException;
 
@@ -15,7 +17,7 @@ import static org.mockito.Mockito.mock;
 class PromotionServiceTest {
     @Test
     void evaluateAtBoundaryAndCapAndLegacyFixed() {
-        var service = new PromotionService(mock(PromotionRepository.class));
+        var service = new PromotionService(mock(PromotionRepository.class), mock(OrderRepository.class), mock(CartRepository.class));
         var now = Instant.parse("2026-11-27T00:00:00Z");
         var p = new Promotion();
         p.setActive(true); p.setStartAt(now); p.setEndAt(now.plusSeconds(60)); p.setUsageLimit(10);
@@ -38,7 +40,7 @@ class PromotionServiceTest {
     }
     @Test
     void capsDiscountAndRejectsExpiredOrExhaustedPromotion() {
-        var service = new PromotionService(mock(PromotionRepository.class));
+        var service = new PromotionService(mock(PromotionRepository.class), mock(OrderRepository.class), mock(CartRepository.class));
         var p = new Promotion();
         p.setActive(true);
         p.setStartAt(Instant.now().minusSeconds(60));

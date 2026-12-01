@@ -1,6 +1,8 @@
 package com.bookstore.tracking;
 
+import com.bookstore.entity.Account;
 import com.bookstore.entity.Book;
+import com.bookstore.repository.AccountRepository;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.exception.BusinessException;
 import jakarta.servlet.http.Cookie;
@@ -41,13 +43,26 @@ class TrackingApiTest {
     BookRepository books;
 
     @Autowired
+    AccountRepository accounts;
+
+    @Autowired
     TrackingService tracking;
 
     int bookId;
+    long accountId;
 
     @BeforeEach
     void seed() {
         events.deleteAll();
+        accounts.deleteAll();
+        var account = new Account();
+        account.setFullName("Tracking customer");
+        account.setEmail("tracking-" + UUID.randomUUID() + "@example.test");
+        account.setRole("CUSTOMER");
+        account.setStatus("ACTIVE");
+        account.setPasswordHash("!disabled");
+        accountId = accounts.saveAndFlush(account).getId();
+
         var book = new Book();
         book.setTitle("Tracking fixture");
         book.setStatus("ACTIVE");
@@ -57,8 +72,8 @@ class TrackingApiTest {
         bookId = books.save(book).getId();
     }
 
-    static RequestPostProcessor role(String role) {
-        return authentication(new UsernamePasswordAuthenticationToken(42L, null,
+    RequestPostProcessor role(String role) {
+        return authentication(new UsernamePasswordAuthenticationToken(accountId, null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + role))));
     }
 
@@ -92,7 +107,7 @@ class TrackingApiTest {
                         .header("X-Requested-With", "XMLHttpRequest")
                         .contentType("application/json").content(view(UUID.randomUUID().toString())))
                 .andExpect(status().isNoContent());
-        assertTrue(events.findAll().stream().anyMatch(e -> Long.valueOf(42).equals(e.getAccountId())));
+        assertTrue(events.findAll().stream().anyMatch(e -> Long.valueOf(accountId).equals(e.getAccountId())));
         for (String type : List.of("ORDER_CREATED", "CART_ADD", "CHAT_MESSAGE"))
             mvc.perform(post("/api/tracking/events").header("X-Requested-With", "XMLHttpRequest")
                             .contentType("application/json")
@@ -199,7 +214,7 @@ class TrackingApiTest {
                         .contentType("application/json").content("{\"items\":[],\"bookId\":" + bookId + ",\"quantity\":999}"))
                 .andExpect(status().is4xxClientError());
         assertEquals(1, events.count());
-        var context = new TrackingDtos.Context(UUID.randomUUID().toString(), 42L);
+        var context = new TrackingDtos.Context(UUID.randomUUID().toString(), accountId);
         tracking.recordServer(ActivityEventType.ORDER_CREATED, context, null, 123L);
         tracking.recordServer(ActivityEventType.ORDER_CREATED, context, null, 123L);
         assertEquals(2, events.count());

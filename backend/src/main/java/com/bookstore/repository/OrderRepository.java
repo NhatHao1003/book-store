@@ -17,4 +17,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     @EntityGraph(attributePaths = "items")
     java.util.List<Order> findByAccountIdOrderByCreatedAtDescIdDesc(Long accountId);
+
+    boolean existsByPromotionCode(String promotionCode);
+
+    boolean existsByAccountId(Long accountId);
 }

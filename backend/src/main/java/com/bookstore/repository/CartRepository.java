@@ -7,4 +7,8 @@ import java.util.Optional;
 
 public interface CartRepository extends JpaRepository<Cart, Long> {
     Optional<Cart> findByAccountId(Long accountId);
+
+    boolean existsByPromotionCode(String promotionCode);
+
+    boolean existsByAccountId(Long accountId);
 }

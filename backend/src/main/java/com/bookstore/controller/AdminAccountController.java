@@ -5,6 +5,8 @@ import com.bookstore.dto.AdminDtos.*;
 import com.bookstore.dto.ApiDtos.PageResponse;
 import com.bookstore.service.AdminAccountService;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,5 +20,12 @@ public class AdminAccountController {
     }
     @PutMapping("/{id}/status") public AccountRow setStatus(@PathVariable Long id,@Valid @RequestBody StatusRequest request) {
         return accounts.setStatus(id,request.status());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id, Authentication auth) {
+        Long actorId = auth != null && auth.getPrincipal() instanceof Long principalId ? principalId : null;
+        accounts.delete(id, actorId);
+        return ResponseEntity.noContent().build();
     }
 }

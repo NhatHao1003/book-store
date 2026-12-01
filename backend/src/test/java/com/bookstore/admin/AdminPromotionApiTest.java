@@ -1,7 +1,11 @@
 package com.bookstore.admin;
 
 import com.bookstore.CommerceApiTest;
+import com.bookstore.entity.Cart;
+import com.bookstore.entity.Order;
 import com.bookstore.entity.Promotion;
+import com.bookstore.repository.CartRepository;
+import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.PromotionRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -11,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,6 +33,8 @@ class AdminPromotionApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired PromotionRepository promotions;
+    @Autowired OrderRepository orders;
+    @Autowired CartRepository carts;
 
     ObjectNode body() {
         var r=json.createObjectNode();
@@ -111,5 +118,96 @@ class AdminPromotionApiTest {
         }
         var r=body(); r.put("startAt","2026-12-01T09:00:00+07:00"); r.put("endAt","2026-12-02T09:00:00+07:00");
         long id=create(r); assertEquals(Instant.parse("2026-12-01T02:00:00Z"),promotions.findById(id).orElseThrow().getStartAt());
+    }
+
+    @Test void deletesUnusedPromotionsIncludingExpiredAndFixedAndEnforcesAuth() throws Exception {
+        long activeId = create(body());
+        long expiredId = create(body());
+        var expired = promotions.findById(expiredId).orElseThrow();
+        expired.setEndAt(Instant.now().minusSeconds(10));
+        promotions.saveAndFlush(expired);
+
+        long fixedId = create(body());
+        var fixed = promotions.findById(fixedId).orElseThrow();
+        fixed.setDiscountType("FIXED");
+        promotions.saveAndFlush(fixed);
+
+        mvc.perform(delete("/api/admin/promotions/" + activeId).header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/admin/promotions/" + activeId).with(user("buyer").roles("CUSTOMER"))
+                .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isForbidden());
+
+        for (long id : List.of(activeId, expiredId, fixedId)) {
+            mvc.perform(delete("/api/admin/promotions/" + id).with(user("admin").roles("ADMIN"))
+                    .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isNoContent());
+            assertFalse(promotions.existsById(id));
+            mvc.perform(delete("/api/admin/promotions/" + id).with(user("admin").roles("ADMIN"))
+                    .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("PROMOTION_NOT_FOUND"));
+        }
+    }
+
+    @Test void rejectsDeletingPromotionsLinkedToOrdersCartsOrUsedCount() throws Exception {
+        long usedOnlyId = create(body());
+        var usedOnly = promotions.findById(usedOnlyId).orElseThrow();
+        usedOnly.setUsedCount(1);
+        promotions.saveAndFlush(usedOnly);
+        mvc.perform(delete("/api/admin/promotions/" + usedOnlyId).with(user("admin").roles("ADMIN"))
+                .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("đã ghi nhận lượt sử dụng")));
+
+        long cartOnlyId = create(body());
+        var cartPromo = promotions.findById(cartOnlyId).orElseThrow();
+        var cart = new Cart();
+        cart.setAccountId(9001L);
+        cart.setPromotionCode(cartPromo.getCode());
+        carts.saveAndFlush(cart);
+        mvc.perform(delete("/api/admin/promotions/" + cartOnlyId).with(user("admin").roles("ADMIN"))
+                .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("giỏ hàng")));
+        assertTrue(carts.existsByPromotionCode(cartPromo.getCode()));
+
+        long cancelledOrderId = create(body());
+        var orderPromo = promotions.findById(cancelledOrderId).orElseThrow();
+        var order = new Order();
+        order.setCode("ORD-" + UUID.randomUUID().toString().substring(0, 8));
+        order.setAccountId(9002L);
+        order.setRequestKey(UUID.randomUUID().toString());
+        order.setReceiverName("Buyer");
+        order.setReceiverPhone("0901234567");
+        order.setEmail("buyer@example.test");
+        order.setShippingAddress("Address");
+        order.setSubtotal(BigDecimal.TEN);
+        order.setDiscountAmount(BigDecimal.ONE);
+        order.setShippingFee(BigDecimal.ZERO);
+        order.setTotal(BigDecimal.TEN);
+        order.setPromotionCode(orderPromo.getCode());
+        order.setStatus("CANCELLED");
+        order.setPaymentMethod("COD");
+        order.setPaymentStatus("UNPAID");
+        order.setCreatedAt(Instant.now());
+        orders.saveAndFlush(order);
+
+        mvc.perform(delete("/api/admin/promotions/" + cancelledOrderId).with(user("admin").roles("ADMIN"))
+                .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("đơn hàng")));
+
+        orderPromo.setUsedCount(2);
+        promotions.saveAndFlush(orderPromo);
+        var cart2 = new Cart();
+        cart2.setAccountId(9003L);
+        cart2.setPromotionCode(orderPromo.getCode());
+        carts.saveAndFlush(cart2);
+        mvc.perform(delete("/api/admin/promotions/" + cancelledOrderId).with(user("admin").roles("ADMIN"))
+                .header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("đơn hàng"),
+                        org.hamcrest.Matchers.containsString("giỏ hàng"),
+                        org.hamcrest.Matchers.containsString("đã ghi nhận lượt sử dụng"))));
+        assertTrue(orders.existsById(order.getId()));
     }
 }

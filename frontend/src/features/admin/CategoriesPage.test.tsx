@@ -55,5 +55,6 @@ it('returns to the previous page after deleting the final row', async () => {
   page('/admin/categories?page=1');
   fireEvent.click(await screen.findByRole('button', { name: 'Xóa Điện ảnh' }));
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+  expect((await screen.findByRole('status')).textContent).toBe('Đã xóa thể loại.');
   await waitFor(() => expect(api.getAdminCategories).toHaveBeenCalledWith(expect.objectContaining({ page: 0 }), expect.anything()));
 });

@@ -1,6 +1,8 @@
 package com.bookstore.service;
 
 import com.bookstore.entity.Promotion;
+import com.bookstore.repository.CartRepository;
+import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.PromotionRepository;
 import com.bookstore.exception.BusinessException;
 import org.springframework.stereotype.Service;
@@ -19,9 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PromotionService {
     private final PromotionRepository repository;
+    private final OrderRepository orders;
+    private final CartRepository carts;
 
-    public PromotionService(PromotionRepository r) {
+    public PromotionService(PromotionRepository r, OrderRepository orders, CartRepository carts) {
         repository = r;
+        this.orders = orders;
+        this.carts = carts;
     }
 
     public String normalize(String code) {
@@ -137,5 +143,20 @@ public class PromotionService {
     @Transactional
     public PromotionRow setActive(Long id,boolean active) {
         var p=repository.lockById(id).orElseThrow(this::missing); p.setActive(active); return row(p,Instant.now());
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        var p = repository.lockById(id).orElseThrow(this::missing);
+        var reasons = new java.util.ArrayList<String>();
+        if (orders.existsByPromotionCode(p.getCode())) reasons.add("đơn hàng");
+        if (carts.existsByPromotionCode(p.getCode())) reasons.add("giỏ hàng");
+        if (p.getUsedCount() > 0) reasons.add("đã ghi nhận lượt sử dụng");
+        if (!reasons.isEmpty()) {
+            throw new BusinessException(409, "PROMOTION_IN_USE",
+                    "Không thể xóa khuyến mãi vì còn dữ liệu liên quan: " + String.join(", ", reasons) + ".");
+        }
+        repository.delete(p);
+        repository.flush();
     }
 }
