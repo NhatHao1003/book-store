@@ -175,7 +175,7 @@ public class SearchIndexService {
 
     /** Đọc trạng thái mới nhất của một sách; sách không tồn tại hoặc không ACTIVE trả null. */
     private BookResponse currentBook(int bookId) {
-        return read.execute(status->books.findById(bookId).filter(b->"ACTIVE".equals(b.status)).map(mapper::book).orElse(null));
+        return read.execute(status->books.findById(bookId).filter(b->"ACTIVE".equals(b.getStatus())).map(mapper::book).orElse(null));
     }
 
     /** Dùng chung cho sự kiện và đồng bộ thủ công; chỉ tăng bộ đếm khi xử lý sách không ném lỗi. */

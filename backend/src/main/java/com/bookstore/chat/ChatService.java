@@ -241,8 +241,8 @@ public class ChatService {
             List<Book> found = bookRepository.findAllById(bookIds);
             Map<Integer, Book> map = new HashMap<>();
             for (Book b : found) {
-                if ("ACTIVE".equals(b.status) && b.stock > 0) {
-                    map.put(b.id, b);
+                if ("ACTIVE".equals(b.getStatus()) && b.getStock() > 0) {
+                    map.put(b.getId(), b);
                 }
             }
             // Giữ đúng thứ tự mà tool đã đề xuất, tối đa 5 cuốn

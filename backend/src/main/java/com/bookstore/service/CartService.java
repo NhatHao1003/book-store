@@ -60,7 +60,7 @@ public class CartService {
 
     public Map<Integer, Integer> quantities(Cart cart) {
         var quantities = new TreeMap<Integer, Integer>();
-        cart.items.forEach(item -> quantities.put(item.bookId, item.quantity));
+        cart.getItems().forEach(item -> quantities.put(item.getBookId(), item.getQuantity()));
         return quantities;
     }
 
@@ -102,7 +102,7 @@ public class CartService {
     }
 
     private CartResponse response(Cart cart) {
-        return calculate(quantities(cart), cart.promotionCode);
+        return calculate(quantities(cart), cart.getPromotionCode());
     }
 
     private CartResponse calculate(Map<Integer, Integer> quantities, String promotionCode) {
@@ -113,9 +113,9 @@ public class CartService {
             var book = books.findById(entry.getKey()).orElse(null);
             if (book == null)
                 continue;
-            var line = book.price.multiply(BigDecimal.valueOf(entry.getValue()));
+            var line = book.getPrice().multiply(BigDecimal.valueOf(entry.getValue()));
             items.add(new CartItemResponse(mapper.book(book), entry.getValue(), line,
-                    "ACTIVE".equals(book.status) && book.stock >= entry.getValue()));
+                    "ACTIVE".equals(book.getStatus()) && book.getStock() >= entry.getValue()));
             subtotal = subtotal.add(line);
             count += entry.getValue();
         }
@@ -136,11 +136,11 @@ public class CartService {
     // Every account mutation, including checkout, locks the same account before its cart/books.
     @Transactional
     public Cart lockCart(Long accountId) {
-        accounts.lockById(accountId).filter(a -> "ACTIVE".equals(a.status)).orElseThrow(
+        accounts.lockById(accountId).filter(a -> "ACTIVE".equals(a.getStatus())).orElseThrow(
                 () -> new BusinessException(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại."));
         return carts.findByAccountId(accountId).orElseGet(() -> {
             var cart = new Cart();
-            cart.accountId = accountId;
+            cart.setAccountId(accountId);
             return carts.saveAndFlush(cart);
         });
     }
@@ -151,7 +151,7 @@ public class CartService {
         var quantities = quantities(cart);
         validateChange(quantities, bookId, quantity, add);
         setQuantity(cart, bookId, quantities.get(bookId));
-        cart.updatedAt = Instant.now();
+        cart.setUpdatedAt(Instant.now());
         carts.flush();
         return response(cart);
     }
@@ -159,33 +159,33 @@ public class CartService {
     private void validateChange(Map<Integer, Integer> quantities, Integer bookId, int quantity, boolean add) {
         if (bookId == null || bookId < 1 || quantity < 1 || quantity > 999)
             invalid();
-        var book = books.findById(bookId).filter(b -> "ACTIVE".equals(b.status)).orElseThrow(
+        var book = books.findById(bookId).filter(b -> "ACTIVE".equals(b.getStatus())).orElseThrow(
                 () -> new BusinessException(404, "BOOK_UNAVAILABLE", "Sách không khả dụng."));
         int next = (add ? quantities.getOrDefault(bookId, 0) : 0) + quantity;
-        if (next > 999 || next > book.stock)
+        if (next > 999 || next > book.getStock())
             throw new BusinessException(409, "INSUFFICIENT_STOCK",
-                    "Số lượng vượt tồn kho. Hiện còn " + book.stock + " cuốn.");
+                    "Số lượng vượt tồn kho. Hiện còn " + book.getStock() + " cuốn.");
         if (!quantities.containsKey(bookId) && quantities.size() >= 100)
             throw new BusinessException(400, "CART_LIMIT", "Giỏ hàng tối đa 100 đầu sách.");
         quantities.put(bookId, next);
     }
 
     private void setQuantity(Cart cart, int bookId, int quantity) {
-        var item = cart.items.stream().filter(i -> i.bookId == bookId).findFirst().orElse(null);
+        var item = cart.getItems().stream().filter(i -> i.getBookId() == bookId).findFirst().orElse(null);
         if (item == null) {
             item = new CartItem();
-            item.cart = cart;
-            item.bookId = bookId;
-            cart.items.add(item);
+            item.setCart(cart);
+            item.setBookId(bookId);
+            cart.getItems().add(item);
         }
-        item.quantity = quantity;
+        item.setQuantity(quantity);
     }
 
     @Transactional
     public CartResponse remove(Long accountId, Integer bookId) {
         var cart = lockCart(accountId);
-        cart.items.removeIf(i -> i.bookId.equals(bookId));
-        cart.updatedAt = Instant.now();
+        cart.getItems().removeIf(i -> i.getBookId().equals(bookId));
+        cart.setUpdatedAt(Instant.now());
         return response(cart);
     }
 
@@ -197,21 +197,21 @@ public class CartService {
             throw new BusinessException(400, "EMPTY_CART", "Giỏ hàng đang trống.");
         var promotion = promotions.find(code, false);
         var discount = promotions.discount(promotion, current.subtotal());
-        cart.promotionCode = promotion.code;
+        cart.setPromotionCode(promotion.getCode());
         return new PromotionResponse(true, discount, "Đã áp dụng mã giảm giá.", response(cart));
     }
 
     @Transactional
     public CartResponse removePromotion(Long accountId) {
         var cart = lockCart(accountId);
-        cart.promotionCode = null;
+        cart.setPromotionCode(null);
         return response(cart);
     }
 
     public void clear(Cart cart) {
-        cart.items.clear();
-        cart.promotionCode = null;
-        cart.updatedAt = Instant.now();
+        cart.getItems().clear();
+        cart.setPromotionCode(null);
+        cart.setUpdatedAt(Instant.now());
     }
 
     @Transactional
@@ -222,11 +222,11 @@ public class CartService {
         var cart = lockCart(accountId);
         var previous = receipts.findById(key).orElse(null);
         if (previous != null) {
-            if (!previous.accountId.equals(accountId) || !previous.requestHash.equals(hash))
+            if (!previous.getAccountId().equals(accountId) || !previous.getRequestHash().equals(hash))
                 throw new BusinessException(409, "CART_MERGE_CONFLICT",
                         "Yêu cầu gộp giỏ không khớp. Vui lòng tải lại.");
             try {
-                var summary = json.readValue(previous.result, MergeSummary.class);
+                var summary = json.readValue(previous.getResult(), MergeSummary.class);
                 return new MergeResponse(response(cart), key, summary.mergedBookCount(), summary.skippedItems());
             } catch (JsonProcessingException e) {
                 throw new IllegalStateException("Invalid cart merge receipt", e);
@@ -238,31 +238,31 @@ public class CartService {
         for (var entry : incoming.entrySet()) {
             var book = books.lockById(entry.getKey()).orElse(null);
             int next = current.getOrDefault(entry.getKey(), 0) + entry.getValue();
-            String reason = book == null || !"ACTIVE".equals(book.status) ? "BOOK_UNAVAILABLE"
-                    : next > book.stock ? "INSUFFICIENT_STOCK"
+            String reason = book == null || !"ACTIVE".equals(book.getStatus()) ? "BOOK_UNAVAILABLE"
+                    : next > book.getStock() ? "INSUFFICIENT_STOCK"
                       : next > 999 ? "QUANTITY_LIMIT"
                         : !current.containsKey(entry.getKey()) && current.size() >= 100 ? "CART_LIMIT" : null;
             if (reason != null) {
                 skipped.add(
-                        new SkippedItem(entry.getKey(), book == null ? null : book.title, entry.getValue(), reason));
+                        new SkippedItem(entry.getKey(), book == null ? null : book.getTitle(), entry.getValue(), reason));
             } else {
                 setQuantity(cart, entry.getKey(), next);
                 current.put(entry.getKey(), next);
                 merged++;
             }
         }
-        cart.updatedAt = Instant.now();
+        cart.setUpdatedAt(Instant.now());
         var receipt = new CartMergeReceipt();
-        receipt.mergeKey = key;
-        receipt.accountId = accountId;
-        receipt.requestHash = hash;
-        receipt.createdAt = Instant.now();
+        receipt.setMergeKey(key);
+        receipt.setAccountId(accountId);
+        receipt.setRequestHash(hash);
+        receipt.setCreatedAt(Instant.now());
         try {
-            receipt.result = json.writeValueAsString(new MergeSummary(merged, skipped));
+            receipt.setResult(json.writeValueAsString(new MergeSummary(merged, skipped)));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot record cart merge", e);
         }
-        receipts.insert(receipt.mergeKey, receipt.accountId, receipt.requestHash, receipt.result, receipt.createdAt);
+        receipts.insert(receipt.getMergeKey(), receipt.getAccountId(), receipt.getRequestHash(), receipt.getResult(), receipt.getCreatedAt());
         carts.flush();
         return new MergeResponse(response(cart), key, merged, skipped);
     }

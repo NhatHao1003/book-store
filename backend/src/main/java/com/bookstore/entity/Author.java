@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,13 +10,15 @@ import java.util.*;
 
 @Entity
 @Table(name = "authors")
+@Getter
+@Setter
 public class Author {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Integer id;
+    private Integer id;
 
-    public String name;
+    private String name;
 
     @Column(nullable = false, unique = true, length = 255)
-    public String slug = "author-" + UUID.randomUUID();
+    private String slug = "author-" + UUID.randomUUID();
 }

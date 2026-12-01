@@ -23,7 +23,7 @@ public class BookReviewService {
     private Book book(Integer id, boolean lock) {
         Book b = (lock ? books.lockById(id) : books.findById(id))
                 .orElseThrow(() -> new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách."));
-        if (!"ACTIVE".equals(b.status)) throw new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách.");
+        if (!"ACTIVE".equals(b.getStatus())) throw new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách.");
         return b;
     }
     private PageRequest pagination(int page, int size) {
@@ -36,12 +36,12 @@ public class BookReviewService {
                 .orElseThrow(() -> new BusinessException(404, "REVIEW_NOT_FOUND", "Bạn chưa đánh giá cuốn sách này."));
     }
     private static void version(BookReview r, Long version) {
-        if (!Objects.equals(r.version, version)) throw new BusinessException(409, "REVIEW_CONFLICT", "Đánh giá đã thay đổi. Vui lòng tải lại trước khi sửa.");
+        if (!Objects.equals(r.getVersion(), version)) throw new BusinessException(409, "REVIEW_CONFLICT", "Đánh giá đã thay đổi. Vui lòng tải lại trước khi sửa.");
     }
     private Mine mine(BookReview r) {
-        String displayName = accounts.findById(r.accountId).map(a -> name(a.fullName)).orElse("Độc giả");
-        boolean verified = reviews.verifiedAccounts(r.bookId, List.of(r.accountId)).contains(r.accountId);
-        return new Mine(r.id, displayName, r.rating, r.comment, verified, r.createdAt, r.updatedAt, r.status, r.version);
+        String displayName = accounts.findById(r.getAccountId()).map(a -> name(a.getFullName())).orElse("Độc giả");
+        boolean verified = reviews.verifiedAccounts(r.getBookId(), List.of(r.getAccountId())).contains(r.getAccountId());
+        return new Mine(r.getId(), displayName, r.getRating(), r.getComment(), verified, r.getCreatedAt(), r.getUpdatedAt(), r.getStatus(), r.getVersion());
     }
     private Summary summary(Integer bookId) {
         Map<Integer, Long> stars = new LinkedHashMap<>();
@@ -55,9 +55,9 @@ public class BookReviewService {
     }
     private void refresh(Book b) {
         reviews.flush();
-        var summary = summary(b.id);
-        b.rating = summary.averageRating() == null ? BigDecimal.ZERO : summary.averageRating();
-        b.reviewCount = Math.toIntExact(summary.reviewCount());
+        var summary = summary(b.getId());
+        b.setRating(summary.averageRating() == null ? BigDecimal.ZERO : summary.averageRating());
+        b.setReviewCount(Math.toIntExact(summary.reviewCount()));
     }
 
     @Transactional(readOnly = true)
@@ -81,9 +81,10 @@ public class BookReviewService {
         Book b = book(bookId, true);
         if (reviews.findByBookIdAndAccountId(bookId, accountId).isPresent())
             throw new BusinessException(409, "REVIEW_ALREADY_EXISTS", "Bạn đã đánh giá sách này. Hãy sửa đánh giá hiện có.");
-        var r = new BookReview(); r.bookId = bookId; r.accountId = accountId;
-        r.rating = request.rating().intValueExact(); r.comment = request.comment().strip();
-        r.createdAt = r.updatedAt = Instant.now();
+        var r = new BookReview(); r.setBookId(bookId); r.setAccountId(accountId);
+        r.setRating(request.rating().intValueExact()); r.setComment(request.comment().strip());
+        r.setUpdatedAt(Instant.now());
+        r.setCreatedAt(r.getUpdatedAt());
         reviews.saveAndFlush(r); refresh(b);
         return mine(r);
     }
@@ -91,8 +92,8 @@ public class BookReviewService {
     public Mine update(Integer bookId, Long accountId, Update request) {
         Book b = book(bookId, true);
         var r = own(bookId, accountId); version(r, request.version());
-        r.rating = request.rating().intValueExact(); r.comment = request.comment().strip();
-        r.updatedAt = Instant.now(); // A hidden review stays hidden when edited by its author.
+        r.setRating(request.rating().intValueExact()); r.setComment(request.comment().strip());
+        r.setUpdatedAt(Instant.now()); // A hidden review stays hidden when edited by its author.
         refresh(b);
         return mine(r);
     }
@@ -116,8 +117,8 @@ public class BookReviewService {
         Book b = books.lockById(bookId).orElseThrow(() -> new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách."));
         var r = reviews.lockById(id).orElseThrow(() -> new BusinessException(404, "REVIEW_NOT_FOUND", "Không tìm thấy đánh giá."));
         version(r, request.version());
-        r.status = request.status(); r.moderationReason = request.reason().strip();
-        r.moderatedBy = adminId; r.moderatedAt = Instant.now(); r.updatedAt = r.moderatedAt;
+        r.setStatus(request.status()); r.setModerationReason(request.reason().strip());
+        r.setModeratedBy(adminId); r.setModeratedAt(Instant.now()); r.setUpdatedAt(r.getModeratedAt());
         refresh(b);
         return mine(r);
     }

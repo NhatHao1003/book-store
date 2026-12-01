@@ -32,15 +32,15 @@ public class CategoryService {
         };
         var result=categories.findAll(filter,page);
         var counts=new HashMap<Integer,Long>();
-        if(!result.isEmpty()) books.countByCategoryIds(result.getContent().stream().map(c->c.id).toList())
+        if(!result.isEmpty()) books.countByCategoryIds(result.getContent().stream().map(c->c.getId()).toList())
                 .forEach(count->counts.put(count.getCategoryId(),count.getBookCount()));
-        return AdminDtos.page(result.map(c->row(c,counts.getOrDefault(c.id,0L))));
+        return AdminDtos.page(result.map(c->row(c,counts.getOrDefault(c.getId(),0L))));
     }
 
     @Transactional
     public CategoryRow create(CategoryWriteRequest request) {
         checkDuplicate(request,null);
-        var category=new Category();category.name=request.name();category.slug=request.slug();
+        var category=new Category();category.setName(request.name());category.setSlug(request.slug());
         categories.saveAndFlush(category);
         return row(category,0);
     }
@@ -48,8 +48,8 @@ public class CategoryService {
     @Transactional
     public CategoryRow update(Integer id,CategoryWriteRequest request) {
         var category=require(id);checkDuplicate(request,id);
-        boolean renamed=!Objects.equals(category.name,request.name());
-        category.name=request.name();category.slug=request.slug();categories.flush();
+        boolean renamed=!Objects.equals(category.getName(),request.name());
+        category.setName(request.name());category.setSlug(request.slug());categories.flush();
         if(renamed) books.findIdsByCategoryId(id).forEach(bookId->events.publishEvent(new BookChanged(bookId)));
         return row(category,books.countByCategoryId(id));
     }
@@ -68,5 +68,5 @@ public class CategoryService {
     private Category require(Integer id) {
         return categories.findById(id).orElseThrow(()->new BusinessException(404,"CATEGORY_NOT_FOUND","Không tìm thấy thể loại."));
     }
-    private CategoryRow row(Category category,long count) { return new CategoryRow(category.id,category.name,category.slug,count); }
+    private CategoryRow row(Category category,long count) { return new CategoryRow(category.getId(),category.getName(),category.getSlug(),count); }
 }

@@ -62,21 +62,21 @@ class StoreStatisticsApiTest {
     void countsCompletionAndCollectionSeparatelyWithoutMultiplyingOrderMoney() throws Exception {
         var a = book("Current title A", 2);
         var b = book("Book B", 10);
-        a.status = "INACTIVE";
+        a.setStatus("INACTIVE");
         books.saveAndFlush(a);
         order(101, "DELIVERED", "PAID", "COD", "2026-10-20T00:00:00Z", "2026-11-01T00:00:00Z", "2026-11-01T00:00:00Z", 30000, 3000, 5000);
-        item(101, a.id, "Old title A", 2, 10000); item(101, b.id, "Book B", 1, 10000);
+        item(101, a.getId(), "Old title A", 2, 10000); item(101, b.getId(), "Book B", 1, 10000);
         order(102, "CONFIRMED", "PAID", "SEPAY", "2026-11-01T01:00:00Z", null, "2026-11-02T16:59:59Z", 20000, 0, 5000);
-        item(102, b.id, "Book B", 2, 10000);
+        item(102, b.getId(), "Book B", 2, 10000);
         order(103, "DELIVERED", "PAID", "COD", "2026-11-01T01:00:00Z", "2026-11-02T17:00:00Z", "2026-11-02T17:00:00Z", 90000, 0, 0);
-        item(103, a.id, "New title A", 9, 10000);
+        item(103, a.getId(), "New title A", 9, 10000);
         order(104, "CANCELLED", "PAID", "SEPAY", "2026-11-01T01:00:00Z", "2026-11-01T01:00:00Z", "2026-11-01T01:00:00Z", 80000, 0, 0);
-        item(104, a.id, "A", 8, 10000);
+        item(104, a.getId(), "A", 8, 10000);
         order(105, "PENDING", "UNPAID", "COD", "2026-11-02T12:00:00Z", null, null, 10000, 0, 0);
         order(106, "DELIVERED", "PAID", "COD", "2026-10-01T00:00:00Z", "2026-10-31T17:00:00Z", "2026-10-31T17:00:00Z", 5000, 0, 0);
-        item(106, a.id, "New title A", 1, 5000);
+        item(106, a.getId(), "New title A", 1, 5000);
         order(107, "DELIVERED", "PAID", "COD", "2026-10-01T00:00:00Z", "2026-10-31T16:59:59Z", "2026-10-31T16:59:59Z", 15000, 0, 0);
-        item(107, b.id, "B", 1, 15000);
+        item(107, b.getId(), "B", 1, 15000);
         order(108, "DELIVERED", "PAID", "COD", "2025-01-01T00:00:00Z", null, null, 70000, 0, 0);
 
         mvc.perform(get("/api/admin/statistics").param("from", "2026-11-01").param("to", "2026-11-02").with(admin()))
@@ -93,7 +93,7 @@ class StoreStatisticsApiTest {
                 .andExpect(jsonPath("$.daily[0].revenue").value(32000))
                 .andExpect(jsonPath("$.daily[1].revenue").value(0))
                 .andExpect(jsonPath("$.topBooks.length()").value(2))
-                .andExpect(jsonPath("$.topBooks[0].bookId").value(a.id))
+                .andExpect(jsonPath("$.topBooks[0].bookId").value(a.getId()))
                 .andExpect(jsonPath("$.topBooks[0].title").value("Current title A"))
                 .andExpect(jsonPath("$.topBooks[0].quantity").value(3))
                 .andExpect(jsonPath("$.topBooks[0].orderCount").value(2))
@@ -121,19 +121,19 @@ class StoreStatisticsApiTest {
     }
 
     private Book book(String title, int stock) {
-        var book = new Book(); book.title = title; book.status = "ACTIVE"; book.stock = stock;
-        book.soldQuantity = 999; book.price = BigDecimal.TEN; book.originalPrice = BigDecimal.TEN;
+        var book = new Book(); book.setTitle(title); book.setStatus("ACTIVE"); book.setStock(stock);
+        book.setSoldQuantity(999); book.setPrice(BigDecimal.TEN); book.setOriginalPrice(BigDecimal.TEN);
         return books.saveAndFlush(book);
     }
 
     @Test
     void ormStoredInstantsAgreeWithUtcPlusSevenQueryBoundaries() throws Exception {
         var order = new com.bookstore.entity.Order();
-        order.code = "UTC-BOUNDARY"; order.status = "DELIVERED"; order.paymentStatus = "PAID";
-        order.paymentMethod = "COD"; order.createdAt = Instant.parse("2026-10-30T00:00:00Z");
-        order.completedAt = Instant.parse("2026-10-31T17:00:00Z"); order.paidAt = order.completedAt;
-        order.subtotal = BigDecimal.valueOf(12345); order.total = order.subtotal;
-        order.discountAmount = BigDecimal.ZERO; order.shippingFee = BigDecimal.ZERO;
+        order.setCode("UTC-BOUNDARY"); order.setStatus("DELIVERED"); order.setPaymentStatus("PAID");
+        order.setPaymentMethod("COD"); order.setCreatedAt(Instant.parse("2026-10-30T00:00:00Z"));
+        order.setCompletedAt(Instant.parse("2026-10-31T17:00:00Z")); order.setPaidAt(order.getCompletedAt());
+        order.setSubtotal(BigDecimal.valueOf(12345)); order.setTotal(order.getSubtotal());
+        order.setDiscountAmount(BigDecimal.ZERO); order.setShippingFee(BigDecimal.ZERO);
         orders.saveAndFlush(order); entityManager.clear();
         mvc.perform(get("/api/admin/statistics").param("from", "2026-11-01").param("to", "2026-11-01").with(admin()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.summary.revenue").value(12345))

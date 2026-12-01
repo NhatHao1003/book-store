@@ -55,18 +55,18 @@ public class OrderService {
             throw new BusinessException(400, "INVALID_REQUEST_KEY", "Thiếu Idempotency-Key hợp lệ.");
         var account = accounts.lockById(accountId)
                 .orElseThrow(() -> new BusinessException(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại."));
-        if (!"ACTIVE".equals(account.status) || !"CUSTOMER".equals(account.role))
+        if (!"ACTIVE".equals(account.getStatus()) || !"CUSTOMER".equals(account.getRole()))
             throw new BusinessException(403, "FORBIDDEN", "Tài khoản không được phép đặt hàng.");
         var previous = orders.findByAccountIdAndRequestKey(accountId, key);
         if (previous.isPresent()) {
             var old = previous.get();
-            if (!Objects.equals(old.paymentMethod, request.paymentMethod())
-                    || !Objects.equals(old.receiverName, request.receiverName().trim())
-                    || !Objects.equals(old.receiverPhone, request.receiverPhone())
-                    || !Objects.equals(old.email, request.email().trim())
-                    || !Objects.equals(old.shippingAddress, request.shippingAddress().trim())
-                    || !Objects.equals(old.note, request.note())
-                    || !Objects.equals(old.promotionCode, promotions.normalize(request.promotionCode())))
+            if (!Objects.equals(old.getPaymentMethod(), request.paymentMethod())
+                    || !Objects.equals(old.getReceiverName(), request.receiverName().trim())
+                    || !Objects.equals(old.getReceiverPhone(), request.receiverPhone())
+                    || !Objects.equals(old.getEmail(), request.email().trim())
+                    || !Objects.equals(old.getShippingAddress(), request.shippingAddress().trim())
+                    || !Objects.equals(old.getNote(), request.note())
+                    || !Objects.equals(old.getPromotionCode(), promotions.normalize(request.promotionCode())))
                 throw new BusinessException(409, "REQUEST_KEY_REUSED", "Thông tin đặt hàng đã thay đổi. Vui lòng dùng yêu cầu mới.");
             return new Placement(response(old), false);
         }
@@ -82,62 +82,62 @@ public class OrderService {
         if (quantities.isEmpty())
             throw new BusinessException(400, "EMPTY_CART", "Giỏ hàng đang trống.");
         Order order = new Order();
-        order.accountId = accountId;
-        order.requestKey = key;
-        order.code = "ORD-" + LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE) + "-" +
-                UUID.randomUUID().toString().substring(0, 12).toUpperCase(Locale.ROOT);
-        order.receiverName = request.receiverName().trim();
-        order.receiverPhone = request.receiverPhone();
-        order.email = request.email().trim();
-        order.shippingAddress = request.shippingAddress().trim();
-        order.note = request.note();
-        order.status = "PENDING";
-        order.paymentStatus = "UNPAID";
-        order.paymentMethod = request.paymentMethod();
-        order.createdAt = Instant.now();
-        order.subtotal = BigDecimal.ZERO;
+        order.setAccountId(accountId);
+        order.setRequestKey(key);
+        order.setCode("ORD-" + LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE) + "-" +
+                UUID.randomUUID().toString().substring(0, 12).toUpperCase(Locale.ROOT));
+        order.setReceiverName(request.receiverName().trim());
+        order.setReceiverPhone(request.receiverPhone());
+        order.setEmail(request.email().trim());
+        order.setShippingAddress(request.shippingAddress().trim());
+        order.setNote(request.note());
+        order.setStatus("PENDING");
+        order.setPaymentStatus("UNPAID");
+        order.setPaymentMethod(request.paymentMethod());
+        order.setCreatedAt(Instant.now());
+        order.setSubtotal(BigDecimal.ZERO);
         // Deterministic lock order prevents deadlocks between multi-book checkouts.
         for (var entry : new TreeMap<>(quantities).entrySet()) {
             var b = books.lockById(entry.getKey()).orElseThrow(
                     () -> new BusinessException(409, "BOOK_UNAVAILABLE", "Sách trong giỏ không còn khả dụng."));
             int qty = entry.getValue();
-            if (!"ACTIVE".equals(b.status) || qty < 1 || qty > b.stock)
+            if (!"ACTIVE".equals(b.getStatus()) || qty < 1 || qty > b.getStock())
                 throw new BusinessException(409, "INSUFFICIENT_STOCK",
-                        "Sách “" + b.title + "” chỉ còn " + b.stock + " cuốn.");
+                        "Sách “" + b.getTitle() + "” chỉ còn " + b.getStock() + " cuốn.");
             OrderItem item = new OrderItem();
-            item.order = order;
-            item.bookId = b.id;
-            item.bookTitle = b.title;
-            item.unitPrice = b.price;
-            item.quantity = qty;
-            item.lineTotal = b.price.multiply(BigDecimal.valueOf(qty));
-            order.items.add(item);
-            order.subtotal = order.subtotal.add(item.lineTotal);
+            item.setOrder(order);
+            item.setBookId(b.getId());
+            item.setBookTitle(b.getTitle());
+            item.setUnitPrice(b.getPrice());
+            item.setQuantity(qty);
+            item.setLineTotal(b.getPrice().multiply(BigDecimal.valueOf(qty)));
+            order.getItems().add(item);
+            order.setSubtotal(order.getSubtotal().add(item.getLineTotal()));
         }
-        order.discountAmount = BigDecimal.ZERO;
+        order.setDiscountAmount(BigDecimal.ZERO);
         String code = promotions.normalize(request.promotionCode());
         if (code != null) {
             var p = promotions.find(code, true);
-            order.discountAmount = promotions.discount(p, order.subtotal);
-            p.usedCount++;
-            order.promotionCode = p.code;
+            order.setDiscountAmount(promotions.discount(p, order.getSubtotal()));
+            p.setUsedCount(p.getUsedCount() + 1);
+            order.setPromotionCode(p.getCode());
         }
-        order.shippingFee = cart.shipping(order.subtotal);
-        order.total = order.subtotal.add(order.shippingFee).subtract(order.discountAmount);
-        if ("SEPAY".equals(order.paymentMethod)
-                && (order.total.signum() <= 0 || order.total.stripTrailingZeros().scale() > 0))
+        order.setShippingFee(cart.shipping(order.getSubtotal()));
+        order.setTotal(order.getSubtotal().add(order.getShippingFee()).subtract(order.getDiscountAmount()));
+        if ("SEPAY".equals(order.getPaymentMethod())
+                && (order.getTotal().signum() <= 0 || order.getTotal().stripTrailingZeros().scale() > 0))
             throw new BusinessException(400, "INVALID_PAYMENT_AMOUNT", "Số tiền chuyển khoản phải là số nguyên VND dương.");
-        for (var item : order.items)
-            if (books.decreaseStock(item.bookId, item.quantity) != 1)
+        for (var item : order.getItems())
+            if (books.decreaseStock(item.getBookId(), item.getQuantity()) != 1)
                 throw new BusinessException(409, "INSUFFICIENT_STOCK",
                         "Tồn kho vừa thay đổi. Vui lòng kiểm tra giỏ hàng.");
         orders.saveAndFlush(order);
         var history = new OrderStatusHistory();
-        history.orderId = order.id;
-        history.status = "PENDING";
-        history.changedBy = accountId;
-        history.changedAt = order.createdAt;
-        history.note = "Đặt hàng " + order.paymentMethod;
+        history.setOrderId(order.getId());
+        history.setStatus("PENDING");
+        history.setChangedBy(accountId);
+        history.setChangedAt(order.getCreatedAt());
+        history.setNote("Đặt hàng " + order.getPaymentMethod());
         histories.save(history);
         cart.clear(persistentCart);
         return new Placement(response(order), true);
@@ -160,32 +160,32 @@ public class OrderService {
     @Transactional
     public OrderResponse cancelUserOrder(Long id, Long accountId, String reason) {
         var order = orders.lockById(id).orElseThrow(this::notFound);
-        if (!Objects.equals(order.accountId, accountId))
+        if (!Objects.equals(order.getAccountId(), accountId))
             throw notFound();
-        if (!"PENDING".equals(order.status) || !"UNPAID".equals(order.paymentStatus))
+        if (!"PENDING".equals(order.getStatus()) || !"UNPAID".equals(order.getPaymentStatus()))
             throw conflict();
         String trimmedReason = reason == null || reason.isBlank() ? "Khách hàng hủy đơn" : reason.trim();
         if (trimmedReason.length() > 255)
             throw new BusinessException(400, "CANCELLATION_REASON_TOO_LONG", "Lý do hủy tối đa 255 ký tự.");
-        for (var item : order.items.stream().sorted(Comparator.comparing(i -> i.bookId)).toList()) {
-            var book = books.lockById(item.bookId).orElseThrow(this::conflict);
-            if (item.quantity < 1 || book.soldQuantity < item.quantity || book.stock > Integer.MAX_VALUE - item.quantity)
+        for (var item : order.getItems().stream().sorted(Comparator.comparing(i -> i.getBookId())).toList()) {
+            var book = books.lockById(item.getBookId()).orElseThrow(this::conflict);
+            if (item.getQuantity() < 1 || book.getSoldQuantity() < item.getQuantity() || book.getStock() > Integer.MAX_VALUE - item.getQuantity())
                 throw conflict();
-            book.stock += item.quantity;
-            book.soldQuantity -= item.quantity;
+            book.setStock(book.getStock() + (item.getQuantity()));
+            book.setSoldQuantity(book.getSoldQuantity() - (item.getQuantity()));
         }
-        if (order.promotionCode != null) {
-            var promotion = promotions.find(order.promotionCode, true);
-            if (promotion.usedCount < 1) throw conflict();
-            promotion.usedCount--;
+        if (order.getPromotionCode() != null) {
+            var promotion = promotions.find(order.getPromotionCode(), true);
+            if (promotion.getUsedCount() < 1) throw conflict();
+            promotion.setUsedCount(promotion.getUsedCount() - 1);
         }
-        order.status = "CANCELLED";
+        order.setStatus("CANCELLED");
         var history = new OrderStatusHistory();
-        history.orderId = id;
-        history.status = "CANCELLED";
-        history.changedBy = accountId;
-        history.changedAt = Instant.now();
-        history.note = trimmedReason;
+        history.setOrderId(id);
+        history.setStatus("CANCELLED");
+        history.setChangedBy(accountId);
+        history.setChangedAt(Instant.now());
+        history.setNote(trimmedReason);
         histories.saveAndFlush(history);
         return response(order);
     }
@@ -213,8 +213,8 @@ public class OrderService {
                         cb.like(cb.lower(root.get("receiverName")), term, '\\')));
             }
             return cb.and(conditions.toArray(jakarta.persistence.criteria.Predicate[]::new));
-        }, sorted).map(o -> new OrderRow(o.id, o.code, o.receiverName, o.total, o.status, o.paymentStatus,
-                o.paymentMethod, o.createdAt)));
+        }, sorted).map(o -> new OrderRow(o.getId(), o.getCode(), o.getReceiverName(), o.getTotal(), o.getStatus(), o.getPaymentStatus(),
+                o.getPaymentMethod(), o.getCreatedAt())));
     }
 
     @Transactional(readOnly = true)
@@ -225,14 +225,14 @@ public class OrderService {
     @Transactional
     public OrderDetail transition(Long id, Long adminId, OrderStatusRequest request) {
         var order = orders.lockById(id).orElseThrow(this::notFound);
-        if (order.status.equals(request.targetStatus()))
+        if (order.getStatus().equals(request.targetStatus()))
             return adminResponse(order);
-        if (!order.status.equals(request.expectedStatus()))
+        if (!order.getStatus().equals(request.expectedStatus()))
             throw conflict();
         boolean cancel = "CANCELLED".equals(request.targetStatus());
-        if (!cancel && "SEPAY".equals(order.paymentMethod) && !"PAID".equals(order.paymentStatus))
+        if (!cancel && "SEPAY".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus()))
             throw conflict();
-        boolean allowed = switch (order.status) {
+        boolean allowed = switch (order.getStatus()) {
             case "PENDING" -> "CONFIRMED".equals(request.targetStatus()) || cancel;
             case "CONFIRMED" -> "SHIPPING".equals(request.targetStatus()) || cancel;
             case "SHIPPING" -> "DELIVERED".equals(request.targetStatus());
@@ -244,51 +244,51 @@ public class OrderService {
         if (cancel) {
             if (reason == null || reason.isBlank() || reason.length() > 255)
                 throw new BusinessException(400, "CANCELLATION_REASON_REQUIRED", "Nhập lý do hủy từ 1 đến 255 ký tự.");
-            if (!"UNPAID".equals(order.paymentStatus))
+            if (!"UNPAID".equals(order.getPaymentStatus()))
                 throw conflict();
-            for (var item : order.items.stream().sorted(Comparator.comparing(i -> i.bookId)).toList()) {
-                var book = books.lockById(item.bookId).orElseThrow(this::conflict);
-                if (item.quantity < 1 || book.soldQuantity < item.quantity ||
-                        book.stock > Integer.MAX_VALUE - item.quantity)
+            for (var item : order.getItems().stream().sorted(Comparator.comparing(i -> i.getBookId())).toList()) {
+                var book = books.lockById(item.getBookId()).orElseThrow(this::conflict);
+                if (item.getQuantity() < 1 || book.getSoldQuantity() < item.getQuantity() ||
+                        book.getStock() > Integer.MAX_VALUE - item.getQuantity())
                     throw conflict();
-                book.stock += item.quantity;
-                book.soldQuantity -= item.quantity;
+                book.setStock(book.getStock() + (item.getQuantity()));
+                book.setSoldQuantity(book.getSoldQuantity() - (item.getQuantity()));
             }
-            if (order.promotionCode != null) {
-                var promotion = promotions.find(order.promotionCode, true);
-                if (promotion.usedCount < 1)
+            if (order.getPromotionCode() != null) {
+                var promotion = promotions.find(order.getPromotionCode(), true);
+                if (promotion.getUsedCount() < 1)
                     throw conflict();
-                promotion.usedCount--;
+                promotion.setUsedCount(promotion.getUsedCount() - 1);
             }
         }
-        order.status = request.targetStatus();
+        order.setStatus(request.targetStatus());
         var changedAt = Instant.now();
-        if ("DELIVERED".equals(order.status)) {
-            order.completedAt = changedAt;
-            if ("COD".equals(order.paymentMethod)) {
-                order.paymentStatus = "PAID";
-                order.paidAt = changedAt;
+        if ("DELIVERED".equals(order.getStatus())) {
+            order.setCompletedAt(changedAt);
+            if ("COD".equals(order.getPaymentMethod())) {
+                order.setPaymentStatus("PAID");
+                order.setPaidAt(changedAt);
             }
         }
         var history = new OrderStatusHistory();
-        history.orderId = id;
-        history.status = order.status;
-        history.changedBy = adminId;
-        history.changedAt = changedAt;
-        history.note = cancel ? reason : null;
+        history.setOrderId(id);
+        history.setStatus(order.getStatus());
+        history.setChangedBy(adminId);
+        history.setChangedAt(changedAt);
+        history.setNote(cancel ? reason : null);
         histories.saveAndFlush(history);
         return adminResponse(order);
     }
 
     private OrderDetail adminResponse(Order order) {
-        var history = histories.findByOrderIdOrderByChangedAtAscIdAsc(order.id);
+        var history = histories.findByOrderIdOrderByChangedAtAscIdAsc(order.getId());
         var names = new HashMap<Long, String>();
-        accounts.findAllById(history.stream().map(h -> h.changedBy).filter(Objects::nonNull).distinct().toList())
-                .forEach(a -> names.put(a.id, a.fullName));
-        return new OrderDetail(response(order), order.email, order.receiverPhone, order.shippingAddress, order.note,
+        accounts.findAllById(history.stream().map(h -> h.getChangedBy()).filter(Objects::nonNull).distinct().toList())
+                .forEach(a -> names.put(a.getId(), a.getFullName()));
+        return new OrderDetail(response(order), order.getEmail(), order.getReceiverPhone(), order.getShippingAddress(), order.getNote(),
                 history.stream()
-                        .map(h -> new OrderHistoryRow(h.status, h.changedBy, names.get(h.changedBy), h.changedAt,
-                                h.note)).toList());
+                        .map(h -> new OrderHistoryRow(h.getStatus(), h.getChangedBy(), names.get(h.getChangedBy()), h.getChangedAt(),
+                                h.getNote())).toList());
     }
 
     private BusinessException notFound() {
@@ -301,10 +301,10 @@ public class OrderService {
     }
 
     private OrderResponse response(Order o) {
-        return new OrderResponse(o.id, o.code, o.receiverName, o.receiverPhone, o.shippingAddress, o.note,
-                o.items.stream().mapToInt(i -> i.quantity).sum(),
-                o.subtotal, o.discountAmount, o.shippingFee, o.total, o.status, o.paymentStatus, o.paymentMethod,
-                o.createdAt, o.items.stream()
-                .map(i -> new OrderItemResponse(i.bookId, i.bookTitle, i.unitPrice, i.quantity, i.lineTotal)).toList());
+        return new OrderResponse(o.getId(), o.getCode(), o.getReceiverName(), o.getReceiverPhone(), o.getShippingAddress(), o.getNote(),
+                o.getItems().stream().mapToInt(i -> i.getQuantity()).sum(),
+                o.getSubtotal(), o.getDiscountAmount(), o.getShippingFee(), o.getTotal(), o.getStatus(), o.getPaymentStatus(), o.getPaymentMethod(),
+                o.getCreatedAt(), o.getItems().stream()
+                .map(i -> new OrderItemResponse(i.getBookId(), i.getBookTitle(), i.getUnitPrice(), i.getQuantity(), i.getLineTotal())).toList());
     }
 }

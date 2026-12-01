@@ -40,22 +40,22 @@ class AdminCategoryApiTest {
     @Test void createsAndRenamesKeepingBookLink() throws Exception {
         String suffix=UUID.randomUUID().toString();
         int id=create("  Cinema "+suffix+"  ","  cinema-"+suffix+"  ");
-        assertEquals("Cinema "+suffix,categories.findById(id).orElseThrow().name);
-        var book=new Book();book.title="Film";book.category=categories.findById(id).orElseThrow();
-        book.price=BigDecimal.TEN;book.originalPrice=BigDecimal.TEN;book.status="INACTIVE";book.stock=1;
+        assertEquals("Cinema "+suffix,categories.findById(id).orElseThrow().getName());
+        var book=new Book();book.setTitle("Film");book.setCategory(categories.findById(id).orElseThrow());
+        book.setPrice(BigDecimal.TEN);book.setOriginalPrice(BigDecimal.TEN);book.setStatus("INACTIVE");book.setStock(1);
         books.saveAndFlush(book);
         mvc.perform(put("/api/admin/categories/"+id).with(user("admin").roles("ADMIN"))
                 .header("X-Requested-With","XMLHttpRequest").contentType("application/json")
                 .content(body("  Movies "+suffix+"  ","cinema-"+suffix)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.bookCount").value(1));
-        assertEquals(id,books.findById(book.id).orElseThrow().category.id);
+        assertEquals(id,books.findById(book.getId()).orElseThrow().getCategory().getId());
         mvc.perform(get("/api/admin/categories").param("q","Movies "+suffix).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(1))
                 .andExpect(jsonPath("$.items[0].name").value("Movies "+suffix))
                 .andExpect(jsonPath("$.items[0].bookCount").value(1));
         mvc.perform(delete("/api/admin/categories/"+id).with(user("admin").roles("ADMIN"))
                 .header("X-Requested-With","XMLHttpRequest")).andExpect(status().isConflict());
-        assertTrue(books.existsById(book.id));
+        assertTrue(books.existsById(book.getId()));
     }
     @Test void rejectsDuplicateNameAndSlug() throws Exception {
         String suffix=UUID.randomUUID().toString();create("Unique "+suffix,"unique-"+suffix);

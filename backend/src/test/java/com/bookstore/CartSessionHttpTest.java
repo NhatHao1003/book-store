@@ -68,12 +68,12 @@ class CartSessionHttpTest {
         String password = "TestPass123";
         if (action.equals("login")) {
             var account = new Account();
-            account.fullName = "Session Test";
-            account.email = email;
-            account.phone = "0912345678";
-            account.passwordHash = passwords.encode(password);
-            account.role = "CUSTOMER";
-            account.status = "ACTIVE";
+            account.setFullName("Session Test");
+            account.setEmail(email);
+            account.setPhone("0912345678");
+            account.setPasswordHash(passwords.encode(password));
+            account.setRole("CUSTOMER");
+            account.setStatus("ACTIVE");
             accounts.save(account);
         }
 
@@ -86,7 +86,7 @@ class CartSessionHttpTest {
         var initial = send(client, "POST", "/api/cart/guest/preview", Map.of("items", List.of()), null);
         assertEquals(200, initial.statusCode());
         var added = send(client, "POST", "/api/cart/guest/items",
-                Map.of("items", List.of(), "bookId", book.id, "quantity", 2), null);
+                Map.of("items", List.of(), "bookId", book.getId(), "quantity", 2), null);
         assertEquals(200, added.statusCode());
         assertEquals(2, json.readTree(added.body()).get("count").asInt());
         Object credentials = action.equals("login")
@@ -97,7 +97,7 @@ class CartSessionHttpTest {
 
         String token = json.readTree(authenticated.body()).get("token").asText();
         var merged = send(client, "POST", "/api/cart/merge", Map.of("mergeKey", UUID.randomUUID().toString(), "items",
-                List.of(Map.of("bookId", book.id, "quantity", 2))), token);
+                List.of(Map.of("bookId", book.getId(), "quantity", 2))), token);
         assertEquals(200, merged.statusCode());
 
         var profile = send(client, "GET", "/api/auth/me", null, token);
@@ -108,7 +108,7 @@ class CartSessionHttpTest {
         assertEquals(200, restored.statusCode());
         JsonNode cart = json.readTree(restored.body());
         assertEquals(2, cart.get("count").asInt());
-        assertEquals(book.id.intValue(), cart.get("items").get(0).get("book").get("id").asInt());
+        assertEquals(book.getId().intValue(), cart.get("items").get(0).get("book").get("id").asInt());
         assertEquals(2, cart.get("items").get(0).get("quantity").asInt());
         assertEquals(300000, cart.get("subtotal").asInt());
 
@@ -119,19 +119,19 @@ class CartSessionHttpTest {
 
     private Book seedBook() {
         var category = new Category();
-        category.name = "Session Test " + UUID.randomUUID();
-        category.slug = UUID.randomUUID().toString();
+        category.setName("Session Test " + UUID.randomUUID());
+        category.setSlug(UUID.randomUUID().toString());
         categories.save(category);
 
         var book = new Book();
-        book.title = "Guest Session Book";
-        book.category = category;
-        book.price = new BigDecimal("150000");
-        book.originalPrice = new BigDecimal("200000");
-        book.stock = 5;
-        book.status = "ACTIVE";
-        book.coverUrl = "";
-        book.rating = new BigDecimal("4.5");
+        book.setTitle("Guest Session Book");
+        book.setCategory(category);
+        book.setPrice(new BigDecimal("150000"));
+        book.setOriginalPrice(new BigDecimal("200000"));
+        book.setStock(5);
+        book.setStatus("ACTIVE");
+        book.setCoverUrl("");
+        book.setRating(new BigDecimal("4.5"));
         return books.save(book);
     }
 

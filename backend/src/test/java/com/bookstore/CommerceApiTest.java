@@ -72,20 +72,20 @@ public class CommerceApiTest {
     @BeforeEach
     void seed() {
         var category = new Category();
-        category.name = "Test " + UUID.randomUUID();
-        category.slug = UUID.randomUUID().toString();
+        category.setName("Test " + UUID.randomUUID());
+        category.setSlug(UUID.randomUUID().toString());
         categories.save(category);
         var book = new Book();
-        book.title = "Test Book";
-        book.category = category;
-        book.price = new BigDecimal("150000");
-        book.originalPrice = new BigDecimal("200000");
-        book.stock = 1;
-        book.status = "ACTIVE";
-        book.coverUrl = "";
-        book.rating = new BigDecimal("5");
+        book.setTitle("Test Book");
+        book.setCategory(category);
+        book.setPrice(new BigDecimal("150000"));
+        book.setOriginalPrice(new BigDecimal("200000"));
+        book.setStock(1);
+        book.setStatus("ACTIVE");
+        book.setCoverUrl("");
+        book.setRating(new BigDecimal("5"));
         books.save(book);
-        bookId = book.id;
+        bookId = book.getId();
     }
 
     String register(String email, MockHttpSession session) throws Exception {
@@ -115,7 +115,7 @@ public class CommerceApiTest {
                         "COD", null));
         long before = orders.count();
         long trackedOrdersBefore = activityEvents.findAll().stream()
-                .filter(e -> e.eventType == com.bookstore.tracking.ActivityEventType.ORDER_CREATED).count();
+                .filter(e -> e.getEventType() == com.bookstore.tracking.ActivityEventType.ORDER_CREATED).count();
         for (int i = 0; i < 2; i++)
             mvc.perform(post("/api/orders").session(s).header("Authorization", "Bearer " + token)
                             .header("Idempotency-Key", key).header("X-Requested-With", "XMLHttpRequest")
@@ -123,12 +123,12 @@ public class CommerceApiTest {
                     .andExpect(jsonPath("$.total").value(180000)).andExpect(jsonPath("$.status").value("PENDING"));
         assertEquals(before + 1, orders.count());
         assertEquals(trackedOrdersBefore + 1, activityEvents.findAll().stream()
-                .filter(e -> e.eventType == com.bookstore.tracking.ActivityEventType.ORDER_CREATED).count());
-        assertEquals(0, books.findById(bookId).orElseThrow().stock);
+                .filter(e -> e.getEventType() == com.bookstore.tracking.ActivityEventType.ORDER_CREATED).count());
+        assertEquals(0, books.findById(bookId).orElseThrow().getStock());
         mvc.perform(get("/api/cart").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.count").value(0));
         var replenished = books.findById(bookId).orElseThrow();
-        replenished.stock = 2;
+        replenished.setStock(2);
         books.saveAndFlush(replenished);
         mvc.perform(post("/api/cart/items").header("Authorization", "Bearer " + token)
                 .header("X-Requested-With", "XMLHttpRequest").contentType("application/json")
@@ -138,8 +138,8 @@ public class CommerceApiTest {
                 .contentType("application/json").content(body)).andExpect(status().isCreated());
         mvc.perform(get("/api/cart").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.count").value(1));
-        assertEquals(2, books.findById(bookId).orElseThrow().stock);
-        var owner = accounts.findAll().stream().filter(a -> a.email.endsWith("@example.test")).findFirst()
+        assertEquals(2, books.findById(bookId).orElseThrow().getStock());
+        var owner = accounts.findAll().stream().filter(a -> a.getEmail().endsWith("@example.test")).findFirst()
                 .orElseThrow();
     }
 
@@ -149,14 +149,14 @@ public class CommerceApiTest {
         var s = new MockHttpSession();
         String token = register(UUID.randomUUID() + "@example.test", s);
         var available = books.findById(bookId).orElseThrow();
-        available.stock = 2;
+        available.setStock(2);
         books.saveAndFlush(available);
         mvc.perform(post("/api/cart/items").header("Authorization", "Bearer " + token)
                         .header("X-Requested-With", "XMLHttpRequest")
                         .contentType("application/json").content("{\"bookId\":" + bookId + ",\"quantity\":2}"))
                 .andExpect(status().isOk());
         available = books.findById(bookId).orElseThrow();
-        available.stock = 1;
+        available.setStock(1);
         books.saveAndFlush(available);
         eventsBefore = activityEvents.count();
         long before = orders.count();
@@ -167,7 +167,7 @@ public class CommerceApiTest {
                                 "123 Test Street, Test City", "", "COD", null)))).andExpect(status().isConflict());
         assertEquals(before, orders.count());
         assertEquals(eventsBefore, activityEvents.count());
-        assertEquals(1, books.findById(bookId).orElseThrow().stock);
+        assertEquals(1, books.findById(bookId).orElseThrow().getStock());
         mvc.perform(get("/api/cart").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.count").value(2));
     }
@@ -182,15 +182,15 @@ public class CommerceApiTest {
         mvc.perform(get("/api/admin/books").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
         var account = accounts.findByEmail(email).orElseThrow();
-        account.role = "ADMIN";
+        account.setRole("ADMIN");
         accounts.save(account);
         mvc.perform(post("/api/orders").header("X-Requested-With", "XMLHttpRequest")
                 .header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-        account.status = "BLOCKED";
+        account.setStatus("BLOCKED");
         accounts.save(account);
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-        account.status = "ACTIVE";
-        account.role = "CUSTOMER";
+        account.setStatus("ACTIVE");
+        account.setRole("CUSTOMER");
         accounts.save(account);
         mvc.perform(post("/api/auth/logout").session(s).header("X-Requested-With", "XMLHttpRequest")
                 .header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
@@ -204,7 +204,7 @@ public class CommerceApiTest {
         for (int i = 0; i < 2; i++) {
             String email = UUID.randomUUID() + "@example.test";
             register(email, new MockHttpSession());
-            long id = accounts.findByEmail(email).orElseThrow().id;
+            long id = accounts.findByEmail(email).orElseThrow().getId();
             ids.add(id);
             cartService.change(id, bookId, 1, true);
         }
@@ -228,7 +228,7 @@ public class CommerceApiTest {
                 if (f.get())
                     success++;
             assertEquals(1, success);
-            assertEquals(0, books.findById(bookId).orElseThrow().stock);
+            assertEquals(0, books.findById(bookId).orElseThrow().getStock());
         } finally {
             executor.shutdownNow();
         }
@@ -300,6 +300,6 @@ public class CommerceApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
-        assertEquals(1, books.findById(bookId).orElseThrow().stock);
+        assertEquals(1, books.findById(bookId).orElseThrow().getStock());
     }
 }

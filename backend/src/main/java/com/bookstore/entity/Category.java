@@ -1,19 +1,23 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 @Entity
 @Table(name = "categories", uniqueConstraints = {
         @UniqueConstraint(name="uk_categories_name",columnNames="name"),
         @UniqueConstraint(name="uk_categories_slug",columnNames="slug")})
+@Getter
+@Setter
 public class Category {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Integer id;
+    private Integer id;
 
     @Column(nullable=false,length=150)
-    public String name;
+    private String name;
 
     @Column(nullable=false,length=150)
-    public String slug;
+    private String slug;
 }

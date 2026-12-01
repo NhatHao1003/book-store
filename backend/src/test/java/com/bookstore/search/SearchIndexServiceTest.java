@@ -33,7 +33,7 @@ class SearchIndexServiceTest {
         when(transactions.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
         var beans=new DefaultListableBeanFactory();beans.registerSingleton("store",store);
         index=new SearchIndexService(books,mapper,transactions,beans.getBeanProvider(VectorStore.class),jdbc,new SearchConfiguration.Properties(true,.45,15),Runnable::run);
-        book=new Book();book.id=1;book.status="ACTIVE";
+        book=new Book();book.setId(1);book.setStatus("ACTIVE");
         when(mapper.book(book)).thenReturn(dto);
         when(books.findById(1)).thenReturn(Optional.of(book));
         when(books.findByStatusOrderByIdAsc(eq("ACTIVE"),any(Pageable.class))).thenReturn(List.of(book));
@@ -66,7 +66,7 @@ class SearchIndexServiceTest {
     @Test void unchangedHashSkipsEmbeddingAndInactiveDeletesWithoutEmbedding() {
         hashes.put(SearchIndexService.documentId(1),SearchIndexService.hash(dto));
         assertFalse(index.synchronizeBook(1));verify(store,never()).add(anyList());
-        book.status="INACTIVE";assertTrue(index.synchronizeBook(1));
+        book.setStatus("INACTIVE");assertTrue(index.synchronizeBook(1));
         verify(store).delete(List.of(SearchIndexService.documentId(1)));
     }
     @Test void preservesTextAndIdAndDoesNotDeleteBeforeReplacement() {
@@ -84,7 +84,7 @@ class SearchIndexServiceTest {
         assertTrue(index.synchronizeBook(1));verify(store).add(anyList());
     }
     @Test void mutationDuringProviderCallCannotReportSuccessForOldContent() {
-        doAnswer(call->{book.status="INACTIVE";return null;}).when(store).add(anyList());
+        doAnswer(call->{book.setStatus("INACTIVE");return null;}).when(store).add(anyList());
         assertThrows(RuntimeException.class,()->index.synchronizeBook(1));
     }
 }

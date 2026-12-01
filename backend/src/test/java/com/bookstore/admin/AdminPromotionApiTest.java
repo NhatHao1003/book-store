@@ -44,13 +44,13 @@ class AdminPromotionApiTest {
     }
     @Test void createsNormalizesAndPreservesImmutableFields() throws Exception {
         var r=body(); long id=create(r); var p=promotions.findById(id).orElseThrow();
-        assertEquals(r.get("code").asText().trim().toUpperCase(Locale.ROOT),p.code); assertEquals("Voucher",p.name);
+        assertEquals(r.get("code").asText().trim().toUpperCase(Locale.ROOT),p.getCode()); assertEquals("Voucher",p.getName());
         mvc.perform(post("/api/admin/promotions").with(user("admin").roles("ADMIN")).header("X-Requested-With","XMLHttpRequest")
                 .contentType("application/json").content(r.toString())).andExpect(status().isConflict());
-        p.usedCount=3; promotions.saveAndFlush(p); r.put("code","CHANGED"); r.put("usedCount",0); r.put("discountType","FIXED");
+        p.setUsedCount(3); promotions.saveAndFlush(p); r.put("code","CHANGED"); r.put("usedCount",0); r.put("discountType","FIXED");
         mvc.perform(put("/api/admin/promotions/"+id).with(user("admin").roles("ADMIN")).header("X-Requested-With","XMLHttpRequest")
                 .contentType("application/json").content(r.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.usedCount").value(3));
-        assertEquals(p.code,promotions.findById(id).orElseThrow().code);
+        assertEquals(p.getCode(),promotions.findById(id).orElseThrow().getCode());
         for(String cap:List.of("null","0","1.5")) {
             var invalid=r.deepCopy(); invalid.set("maxDiscountAmount",json.readTree(cap));
             mvc.perform(put("/api/admin/promotions/"+id).with(user("admin").roles("ADMIN")).header("X-Requested-With","XMLHttpRequest")
@@ -59,7 +59,7 @@ class AdminPromotionApiTest {
         r.put("usageLimit",2);
         mvc.perform(put("/api/admin/promotions/"+id).with(user("admin").roles("ADMIN")).header("X-Requested-With","XMLHttpRequest")
                 .contentType("application/json").content(r.toString())).andExpect(status().isConflict());
-        p=promotions.findById(id).orElseThrow(); p.discountType="FIXED"; promotions.saveAndFlush(p);
+        p=promotions.findById(id).orElseThrow(); p.setDiscountType("FIXED"); promotions.saveAndFlush(p);
         r.put("usageLimit",10);
         mvc.perform(put("/api/admin/promotions/"+id).with(user("admin").roles("ADMIN")).header("X-Requested-With","XMLHttpRequest")
                 .contentType("application/json").content(r.toString())).andExpect(status().isConflict());
@@ -92,10 +92,10 @@ class AdminPromotionApiTest {
         for(String state:List.of("DISABLED","UPCOMING","EXPIRED","EXHAUSTED","ACTIVE")) {
             var r=body(); r.put("name",marker); long id=create(r); var p=promotions.findById(id).orElseThrow();
             switch(state) {
-                case "DISABLED" -> { p.active=false; p.startAt=Instant.now().plusSeconds(100); p.usedCount=10; }
-                case "UPCOMING" -> { p.startAt=Instant.now().plusSeconds(100); p.usedCount=10; }
-                case "EXPIRED" -> { p.endAt=Instant.now().minusSeconds(1); p.usedCount=10; }
-                case "EXHAUSTED" -> p.usedCount=10;
+                case "DISABLED" -> { p.setActive(false); p.setStartAt(Instant.now().plusSeconds(100)); p.setUsedCount(10); }
+                case "UPCOMING" -> { p.setStartAt(Instant.now().plusSeconds(100)); p.setUsedCount(10); }
+                case "EXPIRED" -> { p.setEndAt(Instant.now().minusSeconds(1)); p.setUsedCount(10); }
+                case "EXHAUSTED" -> p.setUsedCount(10);
             }
             promotions.saveAndFlush(p);
         }
@@ -110,6 +110,6 @@ class AdminPromotionApiTest {
                     .contentType("application/json").content(r.toString())).andExpect(status().isBadRequest());
         }
         var r=body(); r.put("startAt","2026-12-01T09:00:00+07:00"); r.put("endAt","2026-12-02T09:00:00+07:00");
-        long id=create(r); assertEquals(Instant.parse("2026-12-01T02:00:00Z"),promotions.findById(id).orElseThrow().startAt);
+        long id=create(r); assertEquals(Instant.parse("2026-12-01T02:00:00Z"),promotions.findById(id).orElseThrow().getStartAt());
     }
 }

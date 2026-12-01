@@ -46,13 +46,13 @@ class SecurityErrorDispatchTest {
                     .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
         }
         var admin = new Account();
-        admin.fullName = "Admin test";
-        admin.email = UUID.randomUUID() + "@example.test";
-        admin.passwordHash = "!test";
-        admin.role = "ADMIN";
-        admin.status = "ACTIVE";
+        admin.setFullName("Admin test");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash("!test");
+        admin.setRole("ADMIN");
+        admin.setStatus("ACTIVE");
         accounts.saveAndFlush(admin);
-        String token = jwt.issue(admin.id, admin.tokenVersion);
+        String token = jwt.issue(admin.getId(), admin.getTokenVersion());
         for (String path : new String[]{"/api/admin/categories", "/api/admin/promotions"})
             mvc.perform(get(path).header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray());

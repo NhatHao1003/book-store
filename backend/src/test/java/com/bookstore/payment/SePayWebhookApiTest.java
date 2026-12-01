@@ -68,100 +68,100 @@ class SePayWebhookApiTest {
     @BeforeEach
     void seed() {
         order = new Order();
-        order.accountId = 7L;
-        order.code = UUID.randomUUID().toString();
-        order.paymentMethod = "SEPAY";
-        order.paymentStatus = "UNPAID";
-        order.status = "PENDING";
-        order.total = new BigDecimal("130000.00");
-        order.createdAt = Instant.now();
+        order.setAccountId(7L);
+        order.setCode(UUID.randomUUID().toString());
+        order.setPaymentMethod("SEPAY");
+        order.setPaymentStatus("UNPAID");
+        order.setStatus("PENDING");
+        order.setTotal(new BigDecimal("130000.00"));
+        order.setCreatedAt(Instant.now());
         orders.saveAndFlush(order);
     }
 
     SePayDtos.WebhookRequest event(long id) {
-        return new SePayDtos.WebhookRequest(id, "Vietcombank", "123456789", "ECO" + order.id, "payment", "in",
+        return new SePayDtos.WebhookRequest(id, "Vietcombank", "123456789", "ECO" + order.getId(), "payment", "in",
                 new BigDecimal("130000"), "BANK-" + id, null);
     }
 
     @Test
     void fullyDiscountedSepayRollsBackVoucherStockAndCart() {
-        var account=new Account(); account.fullName="Buyer"; account.email=UUID.randomUUID()+"@test.local";
-        account.role="CUSTOMER"; account.status="ACTIVE"; account.passwordHash="!test"; accounts.saveAndFlush(account);
-        var category=new Category(); category.name="Zero total "+UUID.randomUUID(); category.slug=UUID.randomUUID().toString(); categories.saveAndFlush(category);
-        var book=new Book(); book.title="Free book"; book.category=category; book.status="ACTIVE"; book.stock=2;
-        book.price=new BigDecimal("500000"); book.originalPrice=book.price; book.coverUrl=""; books.saveAndFlush(book);
-        var voucher=new com.bookstore.entity.Promotion(); voucher.code=("FREE_"+UUID.randomUUID()).toUpperCase(java.util.Locale.ROOT); voucher.name="Free";
-        voucher.discountType="PERCENT"; voucher.discountValue=new BigDecimal("100"); voucher.minOrderValue=BigDecimal.ZERO;
-        voucher.maxDiscountAmount=new BigDecimal("999999"); voucher.usageLimit=1; voucher.active=true;
-        voucher.startAt=Instant.now().minusSeconds(60); voucher.endAt=Instant.now().plusSeconds(600); promotions.saveAndFlush(voucher);
-        cartService.change(account.id,book.id,1,true); long before=orders.count();
-        var request=new CheckoutRequest("Buyer","0901234567",account.email,"123 Test Street","","SEPAY",voucher.code);
-        assertEquals("INVALID_PAYMENT_AMOUNT",assertThrows(BusinessException.class,()->orderService.place(account.id,UUID.randomUUID().toString(),request)).code);
-        assertEquals(before,orders.count()); assertEquals(0,promotions.findById(voucher.id).orElseThrow().usedCount);
-        assertEquals(2,books.findById(book.id).orElseThrow().stock); assertEquals(1,cartService.get(account.id).count());
+        var account=new Account(); account.setFullName("Buyer"); account.setEmail(UUID.randomUUID()+"@test.local");
+        account.setRole("CUSTOMER"); account.setStatus("ACTIVE"); account.setPasswordHash("!test"); accounts.saveAndFlush(account);
+        var category=new Category(); category.setName("Zero total "+UUID.randomUUID()); category.setSlug(UUID.randomUUID().toString()); categories.saveAndFlush(category);
+        var book=new Book(); book.setTitle("Free book"); book.setCategory(category); book.setStatus("ACTIVE"); book.setStock(2);
+        book.setPrice(new BigDecimal("500000")); book.setOriginalPrice(book.getPrice()); book.setCoverUrl(""); books.saveAndFlush(book);
+        var voucher=new com.bookstore.entity.Promotion(); voucher.setCode(("FREE_"+UUID.randomUUID()).toUpperCase(java.util.Locale.ROOT)); voucher.setName("Free");
+        voucher.setDiscountType("PERCENT"); voucher.setDiscountValue(new BigDecimal("100")); voucher.setMinOrderValue(BigDecimal.ZERO);
+        voucher.setMaxDiscountAmount(new BigDecimal("999999")); voucher.setUsageLimit(1); voucher.setActive(true);
+        voucher.setStartAt(Instant.now().minusSeconds(60)); voucher.setEndAt(Instant.now().plusSeconds(600)); promotions.saveAndFlush(voucher);
+        cartService.change(account.getId(),book.getId(),1,true); long before=orders.count();
+        var request=new CheckoutRequest("Buyer","0901234567",account.getEmail(),"123 Test Street","","SEPAY",voucher.getCode());
+        assertEquals("INVALID_PAYMENT_AMOUNT",assertThrows(BusinessException.class,()->orderService.place(account.getId(),UUID.randomUUID().toString(),request)).code);
+        assertEquals(before,orders.count()); assertEquals(0,promotions.findById(voucher.getId()).orElseThrow().getUsedCount());
+        assertEquals(2,books.findById(book.getId()).orElseThrow().getStock()); assertEquals(1,cartService.get(account.getId()).count());
     }
 
     @Test
     void createsSepayFromCartAndNeverDecreasesStockTwice() throws Exception {
         var account = new Account();
-        account.fullName = "Buyer";
-        account.email = UUID.randomUUID() + "@example.test";
-        account.role = "CUSTOMER";
-        account.status = "ACTIVE";
-        account.passwordHash = "!test";
+        account.setFullName("Buyer");
+        account.setEmail(UUID.randomUUID() + "@example.test");
+        account.setRole("CUSTOMER");
+        account.setStatus("ACTIVE");
+        account.setPasswordHash("!test");
         accounts.saveAndFlush(account);
         var category = new Category();
-        category.name = "Payment test " + UUID.randomUUID();
-        category.slug = UUID.randomUUID().toString();
+        category.setName("Payment test " + UUID.randomUUID());
+        category.setSlug(UUID.randomUUID().toString());
         categories.saveAndFlush(category);
         var book = new Book();
-        book.title = "Book";
-        book.slug = UUID.randomUUID().toString();
-        book.category = category;
-        book.status = "ACTIVE";
-        book.price = new BigDecimal("100000");
-        book.originalPrice = book.price;
-        book.stock = 5;
-        book.coverUrl = "";
+        book.setTitle("Book");
+        book.setSlug(UUID.randomUUID().toString());
+        book.setCategory(category);
+        book.setStatus("ACTIVE");
+        book.setPrice(new BigDecimal("100000"));
+        book.setOriginalPrice(book.getPrice());
+        book.setStock(5);
+        book.setCoverUrl("");
         books.saveAndFlush(book);
         var voucher=new com.bookstore.entity.Promotion();
-        voucher.code=("SEPAY_"+UUID.randomUUID()).toUpperCase(java.util.Locale.ROOT); voucher.name="Payment voucher"; voucher.discountType="PERCENT";
-        voucher.discountValue=BigDecimal.TEN; voucher.minOrderValue=BigDecimal.ZERO; voucher.maxDiscountAmount=new BigDecimal("50000");
-        voucher.usageLimit=10; voucher.active=true; voucher.startAt=Instant.now().minusSeconds(60); voucher.endAt=Instant.now().plusSeconds(3600);
+        voucher.setCode(("SEPAY_"+UUID.randomUUID()).toUpperCase(java.util.Locale.ROOT)); voucher.setName("Payment voucher"); voucher.setDiscountType("PERCENT");
+        voucher.setDiscountValue(BigDecimal.TEN); voucher.setMinOrderValue(BigDecimal.ZERO); voucher.setMaxDiscountAmount(new BigDecimal("50000"));
+        voucher.setUsageLimit(10); voucher.setActive(true); voucher.setStartAt(Instant.now().minusSeconds(60)); voucher.setEndAt(Instant.now().plusSeconds(3600));
         promotions.saveAndFlush(voucher);
-        cartService.change(account.id, book.id, 1, true);
-        var request = new CheckoutRequest("Buyer", "0901234567", account.email,
-                "123 Test Street", "", "SEPAY", voucher.code);
+        cartService.change(account.getId(), book.getId(), 1, true);
+        var request = new CheckoutRequest("Buyer", "0901234567", account.getEmail(),
+                "123 Test Street", "", "SEPAY", voucher.getCode());
         String key = UUID.randomUUID().toString();
-        var buyer = new UsernamePasswordAuthenticationToken(account.id, null,
+        var buyer = new UsernamePasswordAuthenticationToken(account.getId(), null,
                 List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
         mvc.perform(post("/api/orders?recoverOnly=true").with(authentication(buyer))
                 .header("X-Requested-With", "XMLHttpRequest").header("Idempotency-Key", key)
                 .contentType("application/json").content(json.writeValueAsString(request)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_RECONFIRM_REQUIRED"));
-        assertEquals(5, books.findById(book.id).orElseThrow().stock);
-        var placed = orderService.place(account.id, key, request);
+        assertEquals(5, books.findById(book.getId()).orElseThrow().getStock());
+        var placed = orderService.place(account.getId(), key, request);
         assertEquals("SEPAY", placed.order().paymentMethod());
         assertEquals("UNPAID", placed.order().paymentStatus());
-        assertEquals(1,promotions.findById(voucher.id).orElseThrow().usedCount);
-        var originalInfo=service.transferInfo(placed.order().id(),account.id);
-        promotionService.update(voucher.id,new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Changed",new BigDecimal("90"),
-                BigDecimal.ZERO,new BigDecimal("90000"),10,voucher.startAt,voucher.endAt,false));
-        assertEquals(originalInfo,service.transferInfo(placed.order().id(),account.id));
-        assertEquals(4, books.findById(book.id).orElseThrow().stock);
-        assertFalse(orderService.place(account.id, key, request).created());
+        assertEquals(1,promotions.findById(voucher.getId()).orElseThrow().getUsedCount());
+        var originalInfo=service.transferInfo(placed.order().id(),account.getId());
+        promotionService.update(voucher.getId(),new com.bookstore.dto.AdminDtos.PromotionUpdateRequest("Changed",new BigDecimal("90"),
+                BigDecimal.ZERO,new BigDecimal("90000"),10,voucher.getStartAt(),voucher.getEndAt(),false));
+        assertEquals(originalInfo,service.transferInfo(placed.order().id(),account.getId()));
+        assertEquals(4, books.findById(book.getId()).orElseThrow().getStock());
+        assertFalse(orderService.place(account.getId(), key, request).created());
         mvc.perform(post("/api/orders?recoverOnly=true").with(authentication(buyer))
                 .header("X-Requested-With", "XMLHttpRequest").header("Idempotency-Key", key)
                 .contentType("application/json").content(json.writeValueAsString(request)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(placed.order().id()));
-        var info = service.transferInfo(placed.order().id(), account.id);
+        var info = service.transferInfo(placed.order().id(), account.getId());
         service.receive(new SePayDtos.WebhookRequest(1000000 + placed.order().id(), "Vietcombank", "123456789",
                 info.transferContent(), "payment", "in", info.amount(), "BANK", null));
         service.receive(new SePayDtos.WebhookRequest(1000000 + placed.order().id(), "Vietcombank", "123456789",
                 info.transferContent(), "payment", "in", info.amount(), "BANK", null));
-        assertEquals("PAID", orders.findById(placed.order().id()).orElseThrow().paymentStatus);
-        assertEquals(4, books.findById(book.id).orElseThrow().stock);
-        assertEquals(1,promotions.findById(voucher.id).orElseThrow().usedCount);
+        assertEquals("PAID", orders.findById(placed.order().id()).orElseThrow().getPaymentStatus());
+        assertEquals(4, books.findById(book.getId()).orElseThrow().getStock());
+        assertEquals(1,promotions.findById(voucher.getId()).orElseThrow().getUsedCount());
     }
 
     @Test
@@ -170,10 +170,10 @@ class SePayWebhookApiTest {
                 List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
         var stranger = new UsernamePasswordAuthenticationToken(8L, null,
                 List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
-        mvc.perform(get("/api/orders/" + order.id + "/sepay-payment").with(authentication(buyer)))
+        mvc.perform(get("/api/orders/" + order.getId() + "/sepay-payment").with(authentication(buyer)))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.transferContent").value("ECO" + order.id));
-        mvc.perform(get("/api/orders/" + order.id + "/sepay-payment").with(authentication(stranger)))
+                .andExpect(jsonPath("$.transferContent").value("ECO" + order.getId()));
+        mvc.perform(get("/api/orders/" + order.getId() + "/sepay-payment").with(authentication(stranger)))
                 .andExpect(status().isNotFound());
         mvc.perform(post("/api/orders").with(authentication(buyer)).contentType("application/json").content("{}"))
                 .andExpect(status().isForbidden());
@@ -183,11 +183,11 @@ class SePayWebhookApiTest {
     void rollbackKeepsOrderAndReceiptConsistent() {
         long before = receipts.count();
         assertThrows(IllegalStateException.class, () -> new TransactionTemplate(transactionManager).execute(status -> {
-            service.receive(event(order.id));
+            service.receive(event(order.getId()));
             throw new IllegalStateException("rollback test");
         }));
         assertEquals(before, receipts.count());
-        assertEquals("UNPAID", orders.findById(order.id).orElseThrow().paymentStatus);
+        assertEquals("UNPAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
     }
 
     @Test
@@ -195,10 +195,10 @@ class SePayWebhookApiTest {
         var pool = Executors.newFixedThreadPool(2);
         var start = new CountDownLatch(1);
         try {
-            var payment = pool.submit(() -> { start.await(); service.receive(event(order.id)); return null; });
+            var payment = pool.submit(() -> { start.await(); service.receive(event(order.getId())); return null; });
             var cancel = pool.submit(() -> {
                 start.await();
-                try { orderService.cancelUserOrder(order.id, 7L, "Customer cancelled"); }
+                try { orderService.cancelUserOrder(order.getId(), 7L, "Customer cancelled"); }
                 catch (BusinessException e) { assertEquals(409, e.status); }
                 return null;
             });
@@ -206,14 +206,14 @@ class SePayWebhookApiTest {
             payment.get(15, TimeUnit.SECONDS);
             cancel.get(15, TimeUnit.SECONDS);
         } finally { pool.shutdownNow(); }
-        var actual = orders.findById(order.id).orElseThrow();
-        assertTrue(("PENDING".equals(actual.status) && "PAID".equals(actual.paymentStatus))
-                || ("CANCELLED".equals(actual.status) && "UNPAID".equals(actual.paymentStatus)));
+        var actual = orders.findById(order.getId()).orElseThrow();
+        assertTrue(("PENDING".equals(actual.getStatus()) && "PAID".equals(actual.getPaymentStatus()))
+                || ("CANCELLED".equals(actual.getStatus()) && "UNPAID".equals(actual.getPaymentStatus())));
     }
 
     @Test
     void requiresApiKeyButNotJwtOrAjax() throws Exception {
-        String body = json.writeValueAsString(event(order.id));
+        String body = json.writeValueAsString(event(order.getId()));
         mvc.perform(post("/api/payments/sepay/ipn").contentType("application/json").content(body))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/payments/sepay/ipn").header("Authorization", "Apikey wrong")
@@ -221,7 +221,7 @@ class SePayWebhookApiTest {
         mvc.perform(post("/api/payments/sepay/ipn").header("Authorization", "Apikey test-webhook-key")
                 .contentType("application/json").content(body)).andExpect(status().isCreated())
                 .andExpect(content().json("{\"success\":true}"));
-        assertEquals("PAID", orders.findById(order.id).orElseThrow().paymentStatus);
+        assertEquals("PAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
         mvc.perform(post("/api/orders").contentType("application/json").content("{}"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/payments/sepay/other").contentType("application/json").content("{}"))
@@ -233,7 +233,7 @@ class SePayWebhookApiTest {
         String body = json.writeValueAsString(event(0));
         mvc.perform(post("/api/payments/sepay/ipn").header("Authorization", "Apikey test-webhook-key")
                 .contentType("application/json").content(body)).andExpect(status().isCreated());
-        assertEquals("UNPAID", orders.findById(order.id).orElseThrow().paymentStatus);
+        assertEquals("UNPAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
         mvc.perform(post("/api/payments/sepay/ipn").header("Authorization", "Apikey test-webhook-key")
                 .contentType("application/json").content(body.replace("130000", "130000.5")))
                 .andExpect(status().isBadRequest());
@@ -241,36 +241,36 @@ class SePayWebhookApiTest {
 
     @Test
     void replaysUnrecognizedReceiptWithoutInsertingOrReplacingEvidence() throws Exception {
-        var event = event(3000000 + order.id);
+        var event = event(3000000 + order.getId());
         var legacy = new com.bookstore.entity.PaymentReceipt();
-        legacy.providerTransactionId = event.id();
-        legacy.paymentCode = null;
-        legacy.accountNumber = event.accountNumber();
-        legacy.gateway = event.gateway();
-        legacy.transferType = "in";
-        legacy.amount = event.transferAmount();
-        legacy.referenceCode = event.referenceCode();
-        legacy.receivedAt = Instant.now();
-        legacy.processingStatus = "REVIEW_REQUIRED";
-        legacy.reason = "UNRECOGNIZED_PAYMENT_CODE";
+        legacy.setProviderTransactionId(event.id());
+        legacy.setPaymentCode(null);
+        legacy.setAccountNumber(event.accountNumber());
+        legacy.setGateway(event.gateway());
+        legacy.setTransferType("in");
+        legacy.setAmount(event.transferAmount());
+        legacy.setReferenceCode(event.referenceCode());
+        legacy.setReceivedAt(Instant.now());
+        legacy.setProcessingStatus("REVIEW_REQUIRED");
+        legacy.setReason("UNRECOGNIZED_PAYMENT_CODE");
         receipts.saveAndFlush(legacy);
         long before = receipts.count();
         var replay = new SePayDtos.WebhookRequest(event.id(), event.gateway(), event.accountNumber(), null,
-                "ECO" + order.id, "in", event.transferAmount(), event.referenceCode(), null);
+                "ECO" + order.getId(), "in", event.transferAmount(), event.referenceCode(), null);
         // A conflicting replay must not replace the original bank transaction.
         service.receive(new SePayDtos.WebhookRequest(event.id(), event.gateway(), event.accountNumber(), null,
-                "ECO" + order.id, "in", event.transferAmount(), "DIFFERENT-REFERENCE", null));
-        assertEquals("UNPAID", orders.findById(order.id).orElseThrow().paymentStatus);
+                "ECO" + order.getId(), "in", event.transferAmount(), "DIFFERENT-REFERENCE", null));
+        assertEquals("UNPAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
         mvc.perform(post("/api/payments/sepay/ipn").header("Authorization", "Apikey test-webhook-key")
                 .contentType("application/json").content(json.writeValueAsString(replay)))
                 .andExpect(status().isCreated());
-        assertEquals("PAID", orders.findById(order.id).orElseThrow().paymentStatus);
+        assertEquals("PAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
         assertEquals(before, receipts.count());
-        var applied = receipts.findById(legacy.id).orElseThrow();
-        assertEquals("APPLIED", applied.processingStatus);
-        assertNull(applied.reason);
-        assertNull(applied.paymentCode);
-        assertEquals(event.referenceCode(), applied.referenceCode);
+        var applied = receipts.findById(legacy.getId()).orElseThrow();
+        assertEquals("APPLIED", applied.getProcessingStatus());
+        assertNull(applied.getReason());
+        assertNull(applied.getPaymentCode());
+        assertEquals(event.referenceCode(), applied.getReferenceCode());
         service.receive(replay);
         assertEquals(before, receipts.count());
     }
@@ -279,7 +279,7 @@ class SePayWebhookApiTest {
     void twoDistinctTransfersForOneOrderApplyOnlyOnePayment() throws Exception {
         var pool = Executors.newFixedThreadPool(2);
         var start = new CountDownLatch(1);
-        long firstId = 2000000 + order.id * 2;
+        long firstId = 2000000 + order.getId() * 2;
         try {
             var first = pool.submit(() -> { start.await(); service.receive(event(firstId)); return null; });
             var second = pool.submit(() -> { start.await(); service.receive(event(firstId + 1)); return null; });
@@ -287,11 +287,11 @@ class SePayWebhookApiTest {
             first.get(15, TimeUnit.SECONDS);
             second.get(15, TimeUnit.SECONDS);
         } finally { pool.shutdownNow(); }
-        var matched = receipts.findAll().stream().filter(r -> order.id.equals(r.orderId)).toList();
+        var matched = receipts.findAll().stream().filter(r -> order.getId().equals(r.getOrderId())).toList();
         assertEquals(2, matched.size());
-        assertEquals(1, matched.stream().filter(r -> "APPLIED".equals(r.processingStatus)).count());
-        assertEquals(1, matched.stream().filter(r -> "REVIEW_REQUIRED".equals(r.processingStatus)).count());
-        assertEquals("PAID", orders.findById(order.id).orElseThrow().paymentStatus);
+        assertEquals(1, matched.stream().filter(r -> "APPLIED".equals(r.getProcessingStatus())).count());
+        assertEquals(1, matched.stream().filter(r -> "REVIEW_REQUIRED".equals(r.getProcessingStatus())).count());
+        assertEquals("PAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
     }
 
     @Test
@@ -300,7 +300,7 @@ class SePayWebhookApiTest {
         var start = new CountDownLatch(1);
         long before = receipts.count();
         try {
-            Callable<Void> receive = () -> { start.await(); service.receive(event(order.id)); return null; };
+            Callable<Void> receive = () -> { start.await(); service.receive(event(order.getId())); return null; };
             var first = pool.submit(receive);
             var second = pool.submit(receive);
             start.countDown();
@@ -310,8 +310,8 @@ class SePayWebhookApiTest {
             pool.shutdownNow();
         }
         assertEquals(before + 1, receipts.count());
-        assertEquals("PAID", orders.findById(order.id).orElseThrow().paymentStatus);
+        assertEquals("PAID", orders.findById(order.getId()).orElseThrow().getPaymentStatus());
         assertEquals(1, receipts.findAll().stream()
-                .filter(r -> r.providerTransactionId.equals(order.id) && "APPLIED".equals(r.processingStatus)).count());
+                .filter(r -> r.getProviderTransactionId().equals(order.getId()) && "APPLIED".equals(r.getProcessingStatus())).count());
     }
 }

@@ -35,13 +35,13 @@ public class AuthorService {
             return transaction.execute(status -> {
                 // Historical authors have human-readable slugs; reuse them by normalized name.
                 var existing = authors.findAll(Sort.by("id")).stream()
-                        .filter(a -> a.name != null && new AuthorCreateRequest(a.name).name()
+                        .filter(a -> a.getName() != null && new AuthorCreateRequest(a.getName()).name()
                                 .toLowerCase(Locale.ROOT).equals(key))
                         .findFirst();
                 if (existing.isPresent()) return option(existing.get());
                 var author = new Author();
-                author.name = request.name();
-                author.slug = slug;
+                author.setName(request.name());
+                author.setSlug(slug);
                 return option(authors.saveAndFlush(author));
             });
         } catch (DataIntegrityViolationException conflict) {
@@ -51,7 +51,7 @@ public class AuthorService {
         }
     }
 
-    private Option option(Author author) { return new Option(author.id, author.name); }
+    private Option option(Author author) { return new Option(author.getId(), author.getName()); }
 
     private String slug(String key) {
         try {

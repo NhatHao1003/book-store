@@ -1,21 +1,25 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 @Entity
 @Table(name="cart_items",
         uniqueConstraints = @UniqueConstraint(name="uk_cart_book",columnNames={"cart_id","book_id"}))
+@Getter
+@Setter
 public class CartItem {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name="cart_id")
-    public Cart cart;
+    private Cart cart;
 
     @Column(name= "book_id", nullable = false)
-    public Integer bookId;
+    private Integer bookId;
 
     @Column(nullable = false)
-    public int quantity;
+    private int quantity;
 }

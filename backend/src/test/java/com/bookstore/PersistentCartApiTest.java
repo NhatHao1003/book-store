@@ -60,28 +60,28 @@ class PersistentCartApiTest {
     @BeforeEach
     void seed() {
         var account = new Account();
-        account.fullName = "Cart customer";
-        account.email = UUID.randomUUID() + "@example.test";
-        account.phone = "0912345678";
-        account.passwordHash = "!disabled";
-        account.role = "CUSTOMER";
-        account.status = "ACTIVE";
-        accountId = accounts.saveAndFlush(account).id;
+        account.setFullName("Cart customer");
+        account.setEmail(UUID.randomUUID() + "@example.test");
+        account.setPhone("0912345678");
+        account.setPasswordHash("!disabled");
+        account.setRole("CUSTOMER");
+        account.setStatus("ACTIVE");
+        accountId = accounts.saveAndFlush(account).getId();
         var category = new Category();
-        category.name = "Cart " + UUID.randomUUID();
-        category.slug = UUID.randomUUID().toString();
+        category.setName("Cart " + UUID.randomUUID());
+        category.setSlug(UUID.randomUUID().toString());
         categories.save(category);
         var book = new Book();
-        book.title = "Cart book";
-        book.slug = UUID.randomUUID().toString();
-        book.category = category;
-        book.price = BigDecimal.TEN;
-        book.originalPrice = BigDecimal.TEN;
-        book.stock = 5;
-        book.status = "ACTIVE";
-        book.rating = BigDecimal.ZERO;
-        book.coverUrl = "";
-        bookId = books.saveAndFlush(book).id;
+        book.setTitle("Cart book");
+        book.setSlug(UUID.randomUUID().toString());
+        book.setCategory(category);
+        book.setPrice(BigDecimal.TEN);
+        book.setOriginalPrice(BigDecimal.TEN);
+        book.setStock(5);
+        book.setStatus("ACTIVE");
+        book.setRating(BigDecimal.ZERO);
+        book.setCoverUrl("");
+        bookId = books.saveAndFlush(book).getId();
     }
 
     RequestPostProcessor customer(long id) {
@@ -157,19 +157,19 @@ class PersistentCartApiTest {
     void overflowDoesNotBlockAnotherValidBook() throws Exception {
         var book = books.findById(bookId).orElseThrow();
         var second = new Book();
-        second.title = "Other book";
-        second.slug = UUID.randomUUID().toString();
-        second.category = book.category;
-        second.price = BigDecimal.TEN;
-        second.originalPrice = BigDecimal.TEN;
-        second.stock = 5;
-        second.status = "ACTIVE";
-        second.rating = BigDecimal.ZERO;
-        second.coverUrl = "";
+        second.setTitle("Other book");
+        second.setSlug(UUID.randomUUID().toString());
+        second.setCategory(book.getCategory());
+        second.setPrice(BigDecimal.TEN);
+        second.setOriginalPrice(BigDecimal.TEN);
+        second.setStock(5);
+        second.setStatus("ACTIVE");
+        second.setRating(BigDecimal.ZERO);
+        second.setCoverUrl("");
         books.saveAndFlush(second);
         carts.change(accountId, bookId, 3, true);
         String body =
-                "{\"mergeKey\":\"" + UUID.randomUUID() + "\",\"items\":[" + item(4) + ",{\"bookId\":" + second.id +
+                "{\"mergeKey\":\"" + UUID.randomUUID() + "\",\"items\":[" + item(4) + ",{\"bookId\":" + second.getId() +
                         ",\"quantity\":1}]}";
         mvc.perform(post("/api/cart/merge").with(customer(accountId)).header("X-Requested-With", "XMLHttpRequest")
                         .contentType("application/json").content(body)).andExpect(status().isOk())
@@ -201,13 +201,13 @@ class PersistentCartApiTest {
     @Test
     void concurrentMergeKeyCannotBeClaimedByTwoAccounts() throws Exception {
         var other = new Account();
-        other.fullName = "Other";
-        other.email = UUID.randomUUID() + "@example.test";
-        other.phone = "0912345678";
-        other.passwordHash = "!disabled";
-        other.role = "CUSTOMER";
-        other.status = "ACTIVE";
-        long otherId = accounts.saveAndFlush(other).id;
+        other.setFullName("Other");
+        other.setEmail(UUID.randomUUID() + "@example.test");
+        other.setPhone("0912345678");
+        other.setPasswordHash("!disabled");
+        other.setRole("CUSTOMER");
+        other.setStatus("ACTIVE");
+        long otherId = accounts.saveAndFlush(other).getId();
         var pool = Executors.newFixedThreadPool(2);
         var start = new CountDownLatch(1);
         String body = merge(UUID.randomUUID().toString(), 1);

@@ -25,16 +25,16 @@ class SemanticSearchApiTest {
     @MockitoBean SemanticSearchService semantic;
     Book first, second;
     Book save(String title,int price) {
-        var b=new Book(); b.title=title;b.price=BigDecimal.valueOf(price);b.status="ACTIVE";b.stock=2;
+        var b=new Book(); b.setTitle(title);b.setPrice(BigDecimal.valueOf(price));b.setStatus("ACTIVE");b.setStock(2);
         return books.saveAndFlush(b);
     }
     @BeforeEach void seed() {
         books.deleteAll(); first=save("Java",100); second=save("Other",50);
-        when(semantic.candidates(anyString(),any(),eq(101))).thenReturn(new SemanticSearchService.CandidateResult(List.of(second.id),"READY"));
+        when(semantic.candidates(anyString(),any(),eq(101))).thenReturn(new SemanticSearchService.CandidateResult(List.of(second.getId()),"READY"));
     }
     @Test void combinesBothSourcesPinsExactAndIgnoresLegacyMode() throws Exception {
         mvc.perform(get("/api/books").param("q","Java").param("mode","semantic").param("size","1"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(first.id))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(first.getId()))
             .andExpect(jsonPath("$.totalItems").value(2)).andExpect(jsonPath("$.totalPages").value(2))
             .andExpect(jsonPath("$.search.mode").doesNotExist()).andExpect(jsonPath("$.limit").doesNotExist())
             .andExpect(jsonPath("$.search.effectiveSort").value("relevance"))
@@ -42,28 +42,28 @@ class SemanticSearchApiTest {
             .andExpect(jsonPath("$.search.candidateLimit").value(100));
         verify(semantic).candidates(eq("Java"),any(),eq(101));
         mvc.perform(get("/api/books").param("q","Java").param("sort","featured").param("page","1").param("size","1"))
-            .andExpect(jsonPath("$.items[0].id").value(second.id)).andExpect(jsonPath("$.search.effectiveSort").value("relevance"));
+            .andExpect(jsonPath("$.items[0].id").value(second.getId())).andExpect(jsonPath("$.search.effectiveSort").value("relevance"));
     }
     @Test void explicitSortAndFinalLiveFiltersApplyBeforeTotals() throws Exception {
         when(semantic.candidates(anyString(),any(),eq(101))).thenAnswer(inv -> {
             org.junit.jupiter.api.Assertions.assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
-            second.status="INACTIVE";books.saveAndFlush(second);
-            return new SemanticSearchService.CandidateResult(List.of(second.id),"READY");
+            second.setStatus("INACTIVE");books.saveAndFlush(second);
+            return new SemanticSearchService.CandidateResult(List.of(second.getId()),"READY");
         });
         mvc.perform(get("/api/books").param("q","Java").param("sort","price_asc"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(1))
-            .andExpect(jsonPath("$.items[0].id").value(first.id));
+            .andExpect(jsonPath("$.items[0].id").value(first.getId()));
     }
     @Test void explicitPriceSortOverridesExactPin() throws Exception {
         mvc.perform(get("/api/books").param("q","Java").param("sort","price_asc"))
-            .andExpect(jsonPath("$.items[0].id").value(second.id));
+            .andExpect(jsonPath("$.items[0].id").value(second.getId()));
     }
     @Test void degradedUsesOnlyKeywordsAndNeverReturnsUnrelatedCatalog() throws Exception {
         for(String state:List.of("DISABLED","NO_INDEX","UNAVAILABLE")) {
             when(semantic.candidates(anyString(),any(),eq(101))).thenReturn(new SemanticSearchService.CandidateResult(List.of(),state));
             mvc.perform(get("/api/books").param("q","Java"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.search.status").value("DEGRADED"))
-                .andExpect(jsonPath("$.items[0].id").value(first.id));
+                .andExpect(jsonPath("$.items[0].id").value(first.getId()));
             mvc.perform(get("/api/books").param("q","absent"))
                 .andExpect(jsonPath("$.totalItems").value(0)).andExpect(jsonPath("$.search.status").value("DEGRADED"));
         }
@@ -71,7 +71,7 @@ class SemanticSearchApiTest {
     @Test void browseHasExactCountsAndNeverCallsSemantic() throws Exception {
         mvc.perform(get("/api/books").param("q"," ").param("sort","price_asc").param("size","1").param("page","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(2))
-            .andExpect(jsonPath("$.items[0].id").value(first.id))
+            .andExpect(jsonPath("$.items[0].id").value(first.getId()))
             .andExpect(jsonPath("$.search.status").value("EMPTY_QUERY"))
             .andExpect(jsonPath("$.search.totalRelation").value("EXACT"));
         verifyNoInteractions(semantic);

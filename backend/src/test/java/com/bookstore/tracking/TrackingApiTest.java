@@ -49,12 +49,12 @@ class TrackingApiTest {
     void seed() {
         events.deleteAll();
         var book = new Book();
-        book.title = "Tracking fixture";
-        book.status = "ACTIVE";
-        book.price = BigDecimal.TEN;
-        book.originalPrice = BigDecimal.TEN;
-        book.stock = 5;
-        bookId = books.save(book).id;
+        book.setTitle("Tracking fixture");
+        book.setStatus("ACTIVE");
+        book.setPrice(BigDecimal.TEN);
+        book.setOriginalPrice(BigDecimal.TEN);
+        book.setStock(5);
+        bookId = books.save(book).getId();
     }
 
     static RequestPostProcessor role(String role) {
@@ -87,12 +87,12 @@ class TrackingApiTest {
             mvc.perform(post("/api/tracking/events").cookie(cookie).header("X-Requested-With", "XMLHttpRequest")
                     .contentType("application/json").content(view(id))).andExpect(status().isNoContent());
         assertEquals(1, events.count());
-        assertNull(events.findAll().getFirst().accountId);
+        assertNull(events.findAll().getFirst().getAccountId());
         mvc.perform(post("/api/tracking/events").with(role("CUSTOMER")).cookie(cookie)
                         .header("X-Requested-With", "XMLHttpRequest")
                         .contentType("application/json").content(view(UUID.randomUUID().toString())))
                 .andExpect(status().isNoContent());
-        assertTrue(events.findAll().stream().anyMatch(e -> Long.valueOf(42).equals(e.accountId)));
+        assertTrue(events.findAll().stream().anyMatch(e -> Long.valueOf(42).equals(e.getAccountId())));
         for (String type : List.of("ORDER_CREATED", "CART_ADD", "CHAT_MESSAGE"))
             mvc.perform(post("/api/tracking/events").header("X-Requested-With", "XMLHttpRequest")
                             .contentType("application/json")
@@ -107,14 +107,14 @@ class TrackingApiTest {
 
     ActivityEvent event(ActivityEventType type, String visitor, String timestamp) {
         var e = new ActivityEvent();
-        e.eventId = UUID.randomUUID().toString();
-        e.eventType = type;
-        e.visitorId = visitor;
-        e.createdAt = Instant.parse(timestamp);
-        e.bookId = type == ActivityEventType.BOOK_VIEW ? bookId : null;
+        e.setEventId(UUID.randomUUID().toString());
+        e.setEventType(type);
+        e.setVisitorId(visitor);
+        e.setCreatedAt(Instant.parse(timestamp));
+        e.setBookId(type == ActivityEventType.BOOK_VIEW ? bookId : null);
         if (type == ActivityEventType.SEARCH_SUBMITTED) {
-            e.query = "quản lý tiền";
-            e.searchMode = "keyword";
+            e.setQuery("quản lý tiền");
+            e.setSearchMode("keyword");
         }
         return e;
     }
@@ -128,7 +128,7 @@ class TrackingApiTest {
                     .andExpect(status().isNoContent());
         }
         assertEquals(4, events.count());
-        assertTrue(events.findAll().stream().allMatch(e -> "hybrid".equals(e.searchMode) && "học lập trình".equals(e.query)));
+        assertTrue(events.findAll().stream().allMatch(e -> "hybrid".equals(e.getSearchMode()) && "học lập trình".equals(e.getQuery())));
     }
 
     @Test
@@ -148,7 +148,7 @@ class TrackingApiTest {
         String visitor = UUID.randomUUID().toString();
         for (String mode : List.of("keyword", "semantic", "hybrid")) {
             var search = event(ActivityEventType.SEARCH_SUBMITTED, visitor, "2026-11-12T04:00:00Z");
-            search.searchMode = mode;
+            search.setSearchMode(mode);
             events.saveAndFlush(search);
         }
         mvc.perform(get("/api/admin/analytics?from=2026-11-12&to=2026-11-12").with(role("ADMIN")))
@@ -228,7 +228,7 @@ class TrackingApiTest {
                             .header("X-Requested-With", "XMLHttpRequest").contentType("application/json").content(payload))
                     .andExpect(status().isNoContent());
         assertEquals(1, events.count());
-        assertEquals("CHAT", events.findAll().getFirst().source);
+        assertEquals("CHAT", events.findAll().getFirst().getSource());
         mvc.perform(post("/api/tracking/events").header("X-Requested-With", "XMLHttpRequest")
                         .contentType("application/json").content(payload.replace("\"CHAT\"", "\"CATALOG\"")))
                 .andExpect(status().isBadRequest());

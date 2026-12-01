@@ -52,7 +52,7 @@ public class TrackingService {
             case BOOK_VIEW, RECOMMENDATION_CLICK -> {
                 if (r.bookId() == null || r.bookId() <= 0 || r.query() != null || r.searchMode() != null) invalid();
                 if (r.eventType() == ActivityEventType.RECOMMENDATION_CLICK && !"CHAT".equals(r.source())) invalid();
-                if (!books.findById(r.bookId()).map(b -> "ACTIVE".equals(b.status)).orElse(false)) invalid();
+                if (!books.findById(r.bookId()).map(b -> "ACTIVE".equals(b.getStatus())).orElse(false)) invalid();
             }
             case SEARCH_SUBMITTED -> {
                 if (r.bookId() != null || r.query() == null || r.query().strip().isEmpty()
@@ -89,9 +89,9 @@ public class TrackingService {
 
     public void recordClient(TrackingDtos.ClientEvent r, TrackingDtos.Context context) {
         var event = create(r.eventType(), r.eventId().toLowerCase(Locale.ROOT), context, r.bookId(), null);
-        event.query = r.query() == null ? null : r.query().strip();
-        event.searchMode = r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "hybrid" : null;
-        event.source = r.source() != null ? r.source() : r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "SEARCH" : "CATALOG";
+        event.setQuery(r.query() == null ? null : r.query().strip());
+        event.setSearchMode(r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "hybrid" : null);
+        event.setSource(r.source() != null ? r.source() : r.eventType() == ActivityEventType.SEARCH_SUBMITTED ? "SEARCH" : "CATALOG");
         safeRecord(event);
     }
 
@@ -100,19 +100,19 @@ public class TrackingService {
             throw new IllegalArgumentException("Expected server event");
         String id = type == ActivityEventType.ORDER_CREATED ? "ORDER_CREATED:" + Objects.requireNonNull(orderId) : UUID.randomUUID().toString();
         var event = create(type, id, context, bookId, orderId);
-        if (type == ActivityEventType.CHAT_MESSAGE) event.source = "CHAT";
+        if (type == ActivityEventType.CHAT_MESSAGE) event.setSource("CHAT");
         safeRecord(event);
     }
 
     private ActivityEvent create(ActivityEventType type, String id, TrackingDtos.Context c, Integer bookId, Long orderId) {
         var event = new ActivityEvent();
-        event.eventId = id;
-        event.eventType = type;
-        event.visitorId = c.visitorId();
-        event.accountId = c.accountId();
-        event.bookId = bookId;
-        event.orderId = orderId;
-        event.createdAt = Instant.now();
+        event.setEventId(id);
+        event.setEventType(type);
+        event.setVisitorId(c.visitorId());
+        event.setAccountId(c.accountId());
+        event.setBookId(bookId);
+        event.setOrderId(orderId);
+        event.setCreatedAt(Instant.now());
         return event;
     }
 

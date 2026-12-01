@@ -52,11 +52,11 @@ class AdminAuthorApiTest {
     @Test void returnsExistingAuthorDespiteCaseWhitespaceAndUnicodeDifferences() throws Exception {
         String suffix = UUID.randomUUID().toString();
         var old = new Author();
-        old.name = "Nguyễn Nhật Ánh " + suffix;
+        old.setName("Nguyễn Nhật Ánh " + suffix);
         authors.saveAndFlush(old);
         var result = create("\u00a0  NGUYE\u0302\u0303N   NHẬT ÁNH " + suffix + " \t");
-        assertEquals(old.id, result.get("id").asInt());
-        assertEquals(old.name, result.get("name").asText());
+        assertEquals(old.getId(), result.get("id").asInt());
+        assertEquals(old.getName(), result.get("name").asText());
     }
 
     @Test void newAuthorAppearsInOptionsAndCanBeSelectedWhenSavingBook() throws Exception {
@@ -69,10 +69,10 @@ class AdminAuthorApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.authors[*].id", hasItem(id)));
 
         var category = new Category();
-        category.name = "Thể loại " + UUID.randomUUID();
-        category.slug = UUID.randomUUID().toString();
+        category.setName("Thể loại " + UUID.randomUUID());
+        category.setSlug(UUID.randomUUID().toString());
         categories.saveAndFlush(category);
-        var body = Map.of("title", "Sách của tác giả mới", "categoryId", category.id, "authorId", id,
+        var body = Map.of("title", "Sách của tác giả mới", "categoryId", category.getId(), "authorId", id,
                 "price", 100000, "originalPrice", 150000, "stock", 3,
                 "coverUrl", "https://example.test/cover.jpg", "bestseller", false,
                 "newRelease", true, "status", "ACTIVE");
@@ -115,7 +115,7 @@ class AdminAuthorApiTest {
             start.countDown();
             int id = futures.getFirst().get(20, TimeUnit.SECONDS);
             for (var future : futures) assertEquals(id, future.get(20, TimeUnit.SECONDS));
-            assertEquals(1, authors.findAll().stream().filter(a -> a.name.equalsIgnoreCase(name)).count());
+            assertEquals(1, authors.findAll().stream().filter(a -> a.getName().equalsIgnoreCase(name)).count());
         } finally {
             start.countDown();
             pool.shutdownNow();

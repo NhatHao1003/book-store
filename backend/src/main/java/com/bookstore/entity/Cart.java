@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -8,34 +10,36 @@ import java.util.List;
 
 @Entity
 @Table(name = "carts")
+@Getter
+@Setter
 public class Cart {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @Column(name = "account_id", nullable = false, unique = true)
-    public Long accountId;
+    private Long accountId;
 
     @Column(name = "promotion_code", length = 50)
-    public String promotionCode;
+    private String promotionCode;
 
     @Column(name = "created_at", nullable = false)
-    public Instant createdAt;
+    private Instant createdAt;
 
     @Column(name = "updated_at", nullable = false)
-    public Instant updatedAt;
+    private Instant updatedAt;
 
     @OneToMany(mappedBy = "cart", cascade = CascadeType.ALL, orphanRemoval = true)
-    public List<CartItem> items = new ArrayList<>();
+    private List<CartItem> items = new ArrayList<>();
 
     @PrePersist
     void create() {
-        createdAt = Instant.now();
-        updatedAt = createdAt;
+        setCreatedAt(Instant.now());
+        setUpdatedAt(createdAt);
     }
 
     @PreUpdate
     void update() {
-        updatedAt = Instant.now();
+        setUpdatedAt(Instant.now());
     }
 }

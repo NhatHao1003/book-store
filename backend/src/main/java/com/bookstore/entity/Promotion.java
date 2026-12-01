@@ -1,6 +1,8 @@
 package com.bookstore.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -8,39 +10,41 @@ import java.util.*;
 
 @Entity
 @Table(name = "promotions")
+@Getter
+@Setter
 public class Promotion {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
     @Column(unique = true, length = 50)
-    public String code;
+    private String code;
 
-    public String name;
+    private String name;
 
     @Column(name = "discount_type", length = 32)
-    public String discountType;
+    private String discountType;
 
     @Column(name = "discount_value", precision = 15, scale = 2)
-    public BigDecimal discountValue;
+    private BigDecimal discountValue;
 
     @Column(name = "max_discount_amount", precision = 15, scale = 2)
-    public BigDecimal maxDiscountAmount;
+    private BigDecimal maxDiscountAmount;
 
     @Column(name = "min_order_value", precision = 15, scale = 2)
-    public BigDecimal minOrderValue;
+    private BigDecimal minOrderValue;
 
     @Column(name = "usage_limit")
-    public int usageLimit;
+    private int usageLimit;
 
     @Column(name = "used_count")
-    public int usedCount;
+    private int usedCount;
 
     @Column(name = "start_at")
-    public Instant startAt;
+    private Instant startAt;
 
     @Column(name = "end_at")
-    public Instant endAt;
+    private Instant endAt;
 
-    public boolean active;
+    private boolean active;
 }

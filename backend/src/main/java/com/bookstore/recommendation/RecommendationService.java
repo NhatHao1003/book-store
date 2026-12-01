@@ -63,13 +63,13 @@ public class RecommendationService {
                 BookSpecification.filtered(new BookFilters(null, null, null, true), ""),
                 Sort.by(Sort.Direction.ASC, "id"));
         List<ScoredBook> ranked = candidates.stream()
-                .filter(book -> !sourceIds.contains(book.id))
+                .filter(book -> !sourceIds.contains(book.getId()))
                 .map(book -> score(book, preferences, categoryWeights, authorWeights))
                 .sorted(Comparator.comparingInt(ScoredBook::score).reversed()
-                        .thenComparing((ScoredBook item) -> item.book().bestseller, Comparator.reverseOrder())
-                        .thenComparing(item -> item.book().rating,
+                        .thenComparing((ScoredBook item) -> item.book().isBestseller(), Comparator.reverseOrder())
+                        .thenComparing(item -> item.book().getRating(),
                                 Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(item -> item.book().id))
+                        .thenComparing(item -> item.book().getId()))
                 .limit(5)
                 .toList();
 
@@ -91,9 +91,9 @@ public class RecommendationService {
 
     private ScoredBook score(Book book, List<Integer> preferences,
                              Map<Integer, Integer> categoryWeights, Map<Integer, Integer> authorWeights) {
-        boolean preferred = preferences.contains(book.category.id);
-        int categoryWeight = categoryWeights.getOrDefault(book.category.id, 0);
-        int authorWeight = book.author == null ? 0 : authorWeights.getOrDefault(book.author.id, 0);
+        boolean preferred = preferences.contains(book.getCategory().getId());
+        int categoryWeight = categoryWeights.getOrDefault(book.getCategory().getId(), 0);
+        int authorWeight = book.getAuthor() == null ? 0 : authorWeights.getOrDefault(book.getAuthor().getId(), 0);
         int score = (preferred ? 10 : 0) + 2 * categoryWeight + authorWeight;
         String reason = preferred ? "Phù hợp với thể loại bạn yêu thích"
                 : categoryWeight > 0 ? "Cùng thể loại với sách bạn đã quan tâm"
