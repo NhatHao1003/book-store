@@ -6,7 +6,7 @@ import type { Analytics } from './trackingTypes';
 import './analytics.css';
 
 function localDay(date: Date) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 const labels: Record<keyof Analytics['summary'], string> = {
   activeVisitors: 'Khách có hoạt động', bookViews: 'Lượt xem sách', searches: 'Lượt tìm kiếm',
@@ -22,7 +22,7 @@ export default function AnalyticsPage() {
   return <main className="container inner-page analytics-page">
     <span className="eyebrow">QUẢN TRỊ · USER TRACKING</span>
     <h1>Hành vi khách hàng</h1>
-    <p>Số liệu theo Asia/Bangkok (UTC+7). Khách là trình duyệt có hoạt động, có thể khác số người thật.</p>
+    <p>Số liệu theo ngày giờ đã lưu. Khách là trình duyệt có hoạt động, có thể khác số người thật.</p>
     <form className="analytics-range panel" onSubmit={(e) => {
       e.preventDefault();
       const days = (Date.parse(draft.to) - Date.parse(draft.from)) / 86400000 + 1;

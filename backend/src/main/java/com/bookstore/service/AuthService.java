@@ -6,7 +6,6 @@ import com.bookstore.repository.AccountRepository;
 import com.bookstore.security.JwtService;
 import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.exception.BusinessException;
-import com.bookstore.mail.RegistrationMailService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Service
@@ -78,7 +77,7 @@ public class AuthService {
                 account.setStatus("PENDING_VERIFICATION");
                 String otp = newVerificationOtp();
                 account.setVerificationOtpHash(passwords.encode(otp));
-                Instant now = clock.instant();
+                LocalDateTime now = LocalDateTime.now(clock);
                 account.setVerificationOtpExpiresAt(now.plusSeconds(OTP_TTL_SECONDS));
                 account.setVerificationLastSentAt(now);
                 account.setVerificationSendWindowStartedAt(now);
@@ -118,7 +117,7 @@ public class AuthService {
                 return VerificationOutcome.failure(verificationInvalid());
             if (account.getVerificationAttempts() >= MAX_VERIFICATION_ATTEMPTS)
                 return VerificationOutcome.failure(verificationAttemptsExceeded());
-            Instant now = clock.instant();
+            LocalDateTime now = LocalDateTime.now(clock);
             if (account.getVerificationOtpHash() == null
                     || account.getVerificationOtpExpiresAt() == null
                     || !now.isBefore(account.getVerificationOtpExpiresAt())) {
@@ -154,11 +153,11 @@ public class AuthService {
         accounts.lockByEmail(request.email()).ifPresent(account -> {
             if (!"PENDING_VERIFICATION".equals(account.getStatus()))
                 return;
-            Instant now = clock.instant();
+            LocalDateTime now = LocalDateTime.now(clock);
             if (account.getVerificationLastSentAt() != null
                     && now.isBefore(account.getVerificationLastSentAt().plusSeconds(RESEND_COOLDOWN_SECONDS)))
                 return;
-            Instant windowStartedAt = account.getVerificationSendWindowStartedAt();
+            LocalDateTime windowStartedAt = account.getVerificationSendWindowStartedAt();
             int sendCount = account.getVerificationSendCount();
             if (windowStartedAt == null || !now.isBefore(windowStartedAt.plusSeconds(SEND_WINDOW_SECONDS))) {
                 windowStartedAt = now;

@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 @Service
 @Transactional(readOnly = true)
@@ -58,14 +58,14 @@ public class CartService {
         return subtotal.compareTo(threshold) >= 0 ? BigDecimal.ZERO : fee;
     }
 
-    public Map<Integer, Integer> quantities(Cart cart) {
-        var quantities = new TreeMap<Integer, Integer>();
+    public Map<Long, Integer> quantities(Cart cart) {
+        var quantities = new TreeMap<Long, Integer>();
         cart.getItems().forEach(item -> quantities.put(item.getBookId(), item.getQuantity()));
         return quantities;
     }
 
-    private Map<Integer, Integer> quantities(List<Item> items) {
-        var quantities = new TreeMap<Integer, Integer>();
+    private Map<Long, Integer> quantities(List<Item> items) {
+        var quantities = new TreeMap<Long, Integer>();
         if (items == null || items.size() > 100)
             invalid();
         for (var item : items) {
@@ -85,7 +85,7 @@ public class CartService {
         return calculate(quantities(items), null);
     }
 
-    public CartResponse guestAdd(List<Item> items, Integer bookId, int quantity) {
+    public CartResponse guestAdd(List<Item> items, Long bookId, int quantity) {
         var quantities = quantities(items);
         validateChange(quantities, bookId, quantity, true);
         return calculate(quantities, null);
@@ -105,7 +105,7 @@ public class CartService {
         return calculate(quantities(cart), cart.getPromotionCode());
     }
 
-    private CartResponse calculate(Map<Integer, Integer> quantities, String promotionCode) {
+    private CartResponse calculate(Map<Long, Integer> quantities, String promotionCode) {
         var items = new ArrayList<CartItemResponse>();
         BigDecimal subtotal = BigDecimal.ZERO;
         int count = 0;
@@ -146,17 +146,17 @@ public class CartService {
     }
 
     @Transactional
-    public CartResponse change(Long accountId, Integer bookId, int quantity, boolean add) {
+    public CartResponse change(Long accountId, Long bookId, int quantity, boolean add) {
         var cart = lockCart(accountId);
         var quantities = quantities(cart);
         validateChange(quantities, bookId, quantity, add);
         setQuantity(cart, bookId, quantities.get(bookId));
-        cart.setUpdatedAt(Instant.now());
+        cart.setUpdatedAt(LocalDateTime.now());
         carts.flush();
         return response(cart);
     }
 
-    private void validateChange(Map<Integer, Integer> quantities, Integer bookId, int quantity, boolean add) {
+    private void validateChange(Map<Long, Integer> quantities, Long bookId, int quantity, boolean add) {
         if (bookId == null || bookId < 1 || quantity < 1 || quantity > 999)
             invalid();
         var book = books.findById(bookId).filter(b -> "ACTIVE".equals(b.getStatus())).orElseThrow(
@@ -170,7 +170,7 @@ public class CartService {
         quantities.put(bookId, next);
     }
 
-    private void setQuantity(Cart cart, int bookId, int quantity) {
+    private void setQuantity(Cart cart, long bookId, int quantity) {
         var item = cart.getItems().stream().filter(i -> i.getBookId() == bookId).findFirst().orElse(null);
         if (item == null) {
             item = new CartItem();
@@ -182,10 +182,10 @@ public class CartService {
     }
 
     @Transactional
-    public CartResponse remove(Long accountId, Integer bookId) {
+    public CartResponse remove(Long accountId, Long bookId) {
         var cart = lockCart(accountId);
         cart.getItems().removeIf(i -> i.getBookId().equals(bookId));
-        cart.setUpdatedAt(Instant.now());
+        cart.setUpdatedAt(LocalDateTime.now());
         return response(cart);
     }
 
@@ -211,7 +211,7 @@ public class CartService {
     public void clear(Cart cart) {
         cart.getItems().clear();
         cart.setPromotionCode(null);
-        cart.setUpdatedAt(Instant.now());
+        cart.setUpdatedAt(LocalDateTime.now());
     }
 
     @Transactional
@@ -251,12 +251,12 @@ public class CartService {
                 merged++;
             }
         }
-        cart.setUpdatedAt(Instant.now());
+        cart.setUpdatedAt(LocalDateTime.now());
         var receipt = new CartMergeReceipt();
         receipt.setMergeKey(key);
         receipt.setAccountId(accountId);
         receipt.setRequestHash(hash);
-        receipt.setCreatedAt(Instant.now());
+        receipt.setCreatedAt(LocalDateTime.now());
         try {
             receipt.setResult(json.writeValueAsString(new MergeSummary(merged, skipped)));
         } catch (JsonProcessingException e) {
@@ -267,7 +267,7 @@ public class CartService {
         return new MergeResponse(response(cart), key, merged, skipped);
     }
 
-    private String hash(Map<Integer, Integer> quantities) {
+    private String hash(Map<Long, Integer> quantities) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(quantities.toString().getBytes(StandardCharsets.UTF_8)));

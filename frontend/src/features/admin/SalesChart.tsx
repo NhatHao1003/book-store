@@ -18,7 +18,7 @@ export default function SalesChart({ daily }: { daily: DailySales[] }) {
   const number = (value: number) => value.toLocaleString('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
   return <section className="store-panel store-chart" aria-label="Xu hướng bán hàng">
     <div className="store-section-heading">
-      <div><h2>Nhịp bán hàng</h2><p>Theo ngày hoàn tất đơn · UTC+7</p></div>
+      <div><h2>Nhịp bán hàng</h2><p>Theo ngày hoàn tất đơn</p></div>
       <div className="store-switch" aria-label="Chỉ số biểu đồ">
         <button type="button" aria-pressed={metric === 'revenue'} onClick={() => setMetric('revenue')}>Doanh thu</button>
         <button type="button" aria-pressed={metric === 'completedOrders'} onClick={() => setMetric('completedOrders')}>Số đơn</button>

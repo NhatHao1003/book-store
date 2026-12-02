@@ -9,14 +9,14 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
 
-public interface CategoryRepository extends JpaRepository<Category, Integer>, JpaSpecificationExecutor<Category> {
+public interface CategoryRepository extends JpaRepository<Category, Long>, JpaSpecificationExecutor<Category> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Category c where c.id=:id")
-    Optional<Category> lockById(Integer id);
+    Optional<Category> lockById(Long id);
 
     @Query("select count(c)>0 from Category c where trim(c.name)=:name and (:id is null or c.id<>:id)")
-    boolean nameExists(String name,Integer id);
+    boolean nameExists(String name,Long id);
 
     @Query("select count(c)>0 from Category c where c.slug=:slug and (:id is null or c.id<>:id)")
-    boolean slugExists(String slug,Integer id);
+    boolean slugExists(String slug,Long id);
 }

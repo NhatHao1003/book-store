@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "activity_events", uniqueConstraints = @UniqueConstraint(name = "uk_activity_event_id", columnNames = "event_id"))
@@ -24,7 +24,7 @@ public class ActivityEvent {
     @Column(name = "account_id")
     private Long accountId;
     @Column(name = "book_id")
-    private Integer bookId;
+    private Long bookId;
     @Column(name = "order_id")
     private Long orderId;
     @Column(name = "search_query", length = 500)
@@ -34,5 +34,5 @@ public class ActivityEvent {
     @Column(length = 20)
     private String source;
     @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    private LocalDateTime createdAt;
 }

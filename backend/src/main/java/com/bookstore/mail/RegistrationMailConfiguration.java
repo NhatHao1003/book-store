@@ -14,7 +14,7 @@ import java.util.concurrent.Executor;
 public class RegistrationMailConfiguration {
     @Bean
     Clock applicationClock() {
-        return Clock.systemUTC();
+        return Clock.systemDefaultZone();
     }
 
     @Bean

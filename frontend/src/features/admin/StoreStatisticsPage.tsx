@@ -9,7 +9,7 @@ import SalesChart from './SalesChart';
 import './store-statistics.css';
 
 function localDay(date: Date) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 function presetRange(days: number) {
   const to = localDay(new Date());
@@ -65,7 +65,7 @@ export default function StoreStatisticsPage() {
         <label>Từ ngày<input type="date" required value={draft.from} onChange={e => { setDraft({ ...draft, from: e.target.value }); setPreset(''); }} /></label>
         <label>Đến ngày<input type="date" required value={draft.to} onChange={e => { setDraft({ ...draft, to: e.target.value }); setPreset(''); }} /></label>
         <button className="button" disabled={query.isFetching}>Áp dụng / Làm mới</button>
-        <span className="store-muted">UTC+7 · Tối đa 366 ngày</span>
+        <span className="store-muted">Tối đa 366 ngày</span>
       </div>
       {validation && <p className="store-error" role="alert">{validation}</p>}
     </form>

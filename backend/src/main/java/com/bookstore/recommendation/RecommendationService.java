@@ -1,13 +1,12 @@
 package com.bookstore.recommendation;
 
-import com.bookstore.dto.ApiDtos.BookResponse;
 import com.bookstore.entity.Book;
 import com.bookstore.exception.BusinessException;
 import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookSpecification;
 import com.bookstore.repository.CategoryRepository;
-import com.bookstore.search.SearchDtos.BookFilters;
+import com.bookstore.dto.SearchDtos.BookFilters;
 import com.bookstore.tracking.ActivityEventRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
@@ -15,10 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
-import static com.bookstore.recommendation.RecommendationDtos.*;
+import static com.bookstore.dto.RecommendationDtos.*;
 
 @Service
 public class RecommendationService {
@@ -39,14 +38,14 @@ public class RecommendationService {
     }
 
     @Transactional(readOnly = true)
-    public RecommendationResponse recommend(Long accountId, List<Integer> preferredCategoryIds) {
-        List<Integer> preferences = normalizePreferences(preferredCategoryIds);
-        Map<Integer, Integer> categoryWeights = new HashMap<>();
-        Map<Integer, Integer> authorWeights = new HashMap<>();
-        Set<Integer> sourceIds = new HashSet<>();
+    public RecommendationResponse recommend(Long accountId, List<Long> preferredCategoryIds) {
+        List<Long> preferences = normalizePreferences(preferredCategoryIds);
+        Map<Long, Integer> categoryWeights = new HashMap<>();
+        Map<Long, Integer> authorWeights = new HashMap<>();
+        Set<Long> sourceIds = new HashSet<>();
 
         if (trackingEnabled && accountId != null) {
-            Instant end = Instant.now();
+            LocalDateTime end = LocalDateTime.now();
             for (var interest : events.recentBookInterests(accountId, end.minus(Duration.ofDays(30)), end)) {
                 sourceIds.add(interest.getBookId());
                 if (interest.getCategoryId() != null) {
@@ -81,16 +80,16 @@ public class RecommendationService {
         return new RecommendationResponse(mode, items);
     }
 
-    private List<Integer> normalizePreferences(List<Integer> ids) {
+    private List<Long> normalizePreferences(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return List.of();
         if (ids.size() > 3 || ids.stream().anyMatch(id -> id == null || id <= 0)) invalidPreferences();
-        List<Integer> normalized = ids.stream().distinct().sorted().toList();
+        List<Long> normalized = ids.stream().distinct().sorted().toList();
         if (categories.findAllById(normalized).size() != normalized.size()) invalidPreferences();
         return normalized;
     }
 
-    private ScoredBook score(Book book, List<Integer> preferences,
-                             Map<Integer, Integer> categoryWeights, Map<Integer, Integer> authorWeights) {
+    private ScoredBook score(Book book, List<Long> preferences,
+                             Map<Long, Integer> categoryWeights, Map<Long, Integer> authorWeights) {
         boolean preferred = preferences.contains(book.getCategory().getId());
         int categoryWeight = categoryWeights.getOrDefault(book.getCategory().getId(), 0);
         int authorWeight = book.getAuthor() == null ? 0 : authorWeights.getOrDefault(book.getAuthor().getId(), 0);

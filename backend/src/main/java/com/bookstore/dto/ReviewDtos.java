@@ -2,7 +2,7 @@ package com.bookstore.dto;
 
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
 public final class ReviewDtos {
@@ -14,10 +14,10 @@ public final class ReviewDtos {
     public record Moderation(@NotBlank @Pattern(regexp = "VISIBLE|HIDDEN") String status,
                              @NotBlank @Size(max = 500) String reason, @NotNull @Min(0) Long version) {}
     public record Item(Long id, String displayName, int rating, String comment, boolean verifiedPurchase,
-                       Instant createdAt, Instant updatedAt) {}
+                       LocalDateTime createdAt, LocalDateTime updatedAt) {}
     public record Mine(Long id, String displayName, int rating, String comment, boolean verifiedPurchase,
-                       Instant createdAt, Instant updatedAt, String status, Long version) {}
-    public record AdminItem(Long id, Integer bookId, String bookTitle, String displayName, int rating,
+                       LocalDateTime createdAt, LocalDateTime updatedAt, String status, Long version) {}
+    public record AdminItem(Long id, Long bookId, String bookTitle, String displayName, int rating,
                             String comment, String status, String moderationReason, Long version) {}
     public record Summary(BigDecimal averageRating, long reviewCount, Map<Integer, Long> starCounts) {}
     public record Page(List<Item> items, int page, int size, long totalElements, int totalPages, Summary summary) {}

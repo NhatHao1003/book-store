@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -122,7 +122,7 @@ public class SearchIndexService {
     /** Chỉ sửa sách thiếu/cũ; lỗi một sách dừng phần tạo vector nhưng vẫn dọn được vector dư. */
     private void synchronizeAll() {
         var comparison = compareIndex();
-        for (int bookId : comparison.pendingBooks()) {
+        for (long bookId : comparison.pendingBooks()) {
             try {
                 processBook(bookId);
             } catch(RuntimeException e) { recordError("VECTOR_SYNC_FAILED",e);break; }
@@ -139,7 +139,7 @@ public class SearchIndexService {
         try {
             return compareIndex().inspection();
         } catch(RuntimeException e) {
-            return new VectorInspection(false,Instant.now(),null,null,null,null,null,null,null,"VECTOR_DATA_UNAVAILABLE");
+            return new VectorInspection(false,LocalDateTime.now(),null,null,null,null,null,null,null,"VECTOR_DATA_UNAVAILABLE");
         }
     }
 
@@ -149,7 +149,7 @@ public class SearchIndexService {
         var existing = entries();
         long total = existing.size();
         long missing = 0, stale = 0;
-        var pending = new ArrayList<Integer>();
+        var pending = new ArrayList<Long>();
         for (var book : catalog) {
             var entry = existing.remove(documentId(book.id()));
             if (entry == null) {
@@ -163,7 +163,7 @@ public class SearchIndexService {
         }
         long active = catalog.size();
         var extra = List.copyOf(existing.keySet());
-        var inspection = new VectorInspection(true, Instant.now(), active, total, active - missing,
+        var inspection = new VectorInspection(true, LocalDateTime.now(), active, total, active - missing,
                 active - missing - stale, missing, stale, (long) extra.size(), null);
         return new IndexComparison(inspection, pending, extra);
     }
@@ -174,12 +174,12 @@ public class SearchIndexService {
     }
 
     /** Đọc trạng thái mới nhất của một sách; sách không tồn tại hoặc không ACTIVE trả null. */
-    private BookResponse currentBook(int bookId) {
+    private BookResponse currentBook(long bookId) {
         return read.execute(status->books.findById(bookId).filter(b->"ACTIVE".equals(b.getStatus())).map(mapper::book).orElse(null));
     }
 
     /** Dùng chung cho sự kiện và đồng bộ thủ công; chỉ tăng bộ đếm khi xử lý sách không ném lỗi. */
-    private void processBook(int bookId) {
+    private void processBook(long bookId) {
         progress.bookProcessed(synchronizeBook(bookId));
     }
 
@@ -187,7 +187,7 @@ public class SearchIndexService {
      * Xóa vector nếu sách không ACTIVE, bỏ qua nếu hash/metadata đúng, còn lại tạo embedding và upsert.
      * Trả true khi đã ghi/xóa; đọc lại sau thao tác để phát hiện sách thay đổi trong lúc gọi provider.
      */
-    boolean synchronizeBook(int bookId) {
+    boolean synchronizeBook(long bookId) {
         var book=currentBook(bookId);
         String id=documentId(bookId);
         if(book==null) {
@@ -220,7 +220,7 @@ public class SearchIndexService {
     }
 
     /** Tạo UUID ổn định từ ID sách, giúp upsert nhiều lần vẫn ghi vào cùng một document. */
-    public static String documentId(int bookId) {
+    public static String documentId(long bookId) {
         return UUID.nameUUIDFromBytes(("bookstore:book:" + bookId).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
@@ -256,12 +256,12 @@ public class SearchIndexService {
 
     private record Entry(String id, String hash,String bookId) {
         /** UUID được kiểm tra khi tra map/SQL; ở đây kiểm tra thêm hash và ID sách trong metadata. */
-        boolean matches(int id, String contentHash) { return contentHash.equals(hash) && String.valueOf(id).equals(bookId); }
+        boolean matches(long id, String contentHash) { return contentHash.equals(hash) && String.valueOf(id).equals(bookId); }
     }
 
-    private record IndexComparison(VectorInspection inspection, List<Integer> pendingBooks, List<String> extraVectors) {}
+    private record IndexComparison(VectorInspection inspection, List<Long> pendingBooks, List<String> extraVectors) {}
 
-    public record VectorInspection(boolean available,Instant checkedAt,Long activeBooks,Long totalVectors,Long activeVectors,
+    public record VectorInspection(boolean available,LocalDateTime checkedAt,Long activeBooks,Long totalVectors,Long activeVectors,
             Long matchedBooks,Long missingBooks,Long staleBooks,Long extraVectors,String errorCode) {}
-    public record SyncState(String status,long queuedBooks,long processedBooks,long changedBooks,Instant startedAt,Instant finishedAt,String errorCode) {}
+    public record SyncState(String status,long queuedBooks,long processedBooks,long changedBooks,LocalDateTime startedAt,LocalDateTime finishedAt,String errorCode) {}
 }

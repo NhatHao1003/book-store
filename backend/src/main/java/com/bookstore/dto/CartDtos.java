@@ -11,14 +11,14 @@ public final class CartDtos {
     private CartDtos() {
     }
 
-    public record Item(@NotNull @Min(1) Integer bookId, @Min(1) @Max(999) int quantity) {
+    public record Item(@NotNull @Min(1) Long bookId, @Min(1) @Max(999) int quantity) {
     }
 
     public record Preview(@NotNull @Size(max = 100) List<@NotNull @Valid Item> items) {
     }
 
     public record GuestAdd(@NotNull @Size(max = 100) List<@NotNull @Valid Item> items,
-                           @NotNull @Min(1) Integer bookId, @Min(1) @Max(999) int quantity) {
+                           @NotNull @Min(1) Long bookId, @Min(1) @Max(999) int quantity) {
     }
 
     public record Merge(
@@ -26,7 +26,7 @@ public final class CartDtos {
             @NotNull @Size(max = 100) List<@NotNull @Valid Item> items) {
     }
 
-    public record SkippedItem(Integer bookId, String title, int guestQuantity, String reason) {
+    public record SkippedItem(Long bookId, String title, int guestQuantity, String reason) {
     }
 
     public record MergeSummary(int mergedBookCount, List<SkippedItem> skippedItems) {

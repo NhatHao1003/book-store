@@ -84,7 +84,7 @@ public class OrderService {
         Order order = new Order();
         order.setAccountId(accountId);
         order.setRequestKey(key);
-        order.setCode("ORD-" + LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE) + "-" +
+        order.setCode("ORD-" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) + "-" +
                 UUID.randomUUID().toString().substring(0, 12).toUpperCase(Locale.ROOT));
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone());
@@ -94,7 +94,7 @@ public class OrderService {
         order.setStatus("PENDING");
         order.setPaymentStatus("UNPAID");
         order.setPaymentMethod(request.paymentMethod());
-        order.setCreatedAt(Instant.now());
+        order.setCreatedAt(LocalDateTime.now());
         order.setSubtotal(BigDecimal.ZERO);
         // Deterministic lock order prevents deadlocks between multi-book checkouts.
         for (var entry : new TreeMap<>(quantities).entrySet()) {
@@ -184,7 +184,7 @@ public class OrderService {
         history.setOrderId(id);
         history.setStatus("CANCELLED");
         history.setChangedBy(accountId);
-        history.setChangedAt(Instant.now());
+        history.setChangedAt(LocalDateTime.now());
         history.setNote(trimmedReason);
         histories.saveAndFlush(history);
         return response(order);
@@ -195,7 +195,6 @@ public class OrderService {
         if (status != null && !Set.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED").contains(status)
                 || from != null && to != null && from.isAfter(to))
             throw new BusinessException(400, "INVALID_FILTER", "Trạng thái hoặc khoảng ngày không hợp lệ.");
-        var zone = ZoneId.of("Asia/Bangkok");
         var sorted = PageRequest.of(page.getPageNumber(), page.getPageSize(),
                 Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         return AdminDtos.page(orders.findAll((root, query, cb) -> {
@@ -203,9 +202,9 @@ public class OrderService {
             if (status != null)
                 conditions.add(cb.equal(root.get("status"), status));
             if (from != null)
-                conditions.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from.atStartOfDay(zone).toInstant()));
+                conditions.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from.atStartOfDay()));
             if (to != null)
-                conditions.add(cb.lessThan(root.get("createdAt"), to.plusDays(1).atStartOfDay(zone).toInstant()));
+                conditions.add(cb.lessThan(root.get("createdAt"), to.plusDays(1).atStartOfDay()));
             if (q != null && !q.isBlank()) {
                 String term = "%" + q.trim().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%")
                         .replace("_", "\\_") + "%";
@@ -262,7 +261,7 @@ public class OrderService {
             }
         }
         order.setStatus(request.targetStatus());
-        var changedAt = Instant.now();
+        var changedAt = LocalDateTime.now();
         if ("DELIVERED".equals(order.getStatus())) {
             order.setCompletedAt(changedAt);
             if ("COD".equals(order.getPaymentMethod())) {

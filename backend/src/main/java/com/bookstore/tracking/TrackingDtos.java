@@ -5,7 +5,7 @@ public final class TrackingDtos {
     }
 
     // searchMode is optional legacy input; the server records new searches as hybrid.
-    public record ClientEvent(String eventId, ActivityEventType eventType, Integer bookId,
+    public record ClientEvent(String eventId, ActivityEventType eventType, Long bookId,
                               String query, String searchMode, String source) {
     }
 

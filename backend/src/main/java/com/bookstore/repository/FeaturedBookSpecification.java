@@ -7,13 +7,13 @@ import com.bookstore.tracking.ActivityEventType;
 import jakarta.persistence.criteria.Expression;
 import org.springframework.data.jpa.domain.Specification;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 /** Book-level popularity, distinct visitors per action in a rolling 30-day window. */
 public final class FeaturedBookSpecification {
     private FeaturedBookSpecification() {}
 
-    public static Specification<Book> ranked(Instant start, Instant end) {
+    public static Specification<Book> ranked(LocalDateTime start, LocalDateTime end) {
         return (book, query, cb) -> {
             if (query.getResultType() != Long.class) {
                 Expression<Long> score = cb.literal(0L);

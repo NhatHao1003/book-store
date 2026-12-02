@@ -8,7 +8,7 @@ import com.bookstore.exception.BusinessException;
 import org.springframework.stereotype.Service;
 
 import java.math.*;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.List;
 import com.bookstore.dto.AdminDtos;
@@ -40,7 +40,7 @@ public class PromotionService {
     }
 
     public BigDecimal discount(Promotion p, BigDecimal subtotal) {
-        var result=evaluate(p,subtotal,true,Instant.now());
+        var result=evaluate(p,subtotal,true,LocalDateTime.now());
         if ("MIN_ORDER_NOT_MET".equals(result.reasonCode()))
             throw new BusinessException(400, "PROMOTION_MINIMUM", "Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã.");
         if (!result.eligible())
@@ -50,7 +50,7 @@ public class PromotionService {
 
     public record Eligibility(boolean eligible,String reasonCode,BigDecimal missingAmount,BigDecimal discountAmount) {}
 
-    public String status(Promotion p,Instant now) {
+    public String status(Promotion p,LocalDateTime now) {
         if (!p.isActive()) return "DISABLED";
         if (now.isBefore(p.getStartAt())) return "UPCOMING";
         if (!now.isBefore(p.getEndAt())) return "EXPIRED";
@@ -58,7 +58,7 @@ public class PromotionService {
         return "ACTIVE";
     }
 
-    public Eligibility evaluate(Promotion p,BigDecimal subtotal,boolean hasItems,Instant now) {
+    public Eligibility evaluate(Promotion p,BigDecimal subtotal,boolean hasItems,LocalDateTime now) {
         String reason=!hasItems?"EMPTY_CART":switch(status(p,now)) {
             case "DISABLED" -> "DISABLED"; case "UPCOMING" -> "NOT_STARTED";
             case "EXPIRED" -> "EXPIRED"; case "EXHAUSTED" -> "USAGE_LIMIT_REACHED";
@@ -75,7 +75,7 @@ public class PromotionService {
 
     @Transactional(readOnly=true)
     public List<AvailableVoucher> available(BigDecimal subtotal,boolean hasItems) {
-        var now=Instant.now();
+        var now=LocalDateTime.now();
         return repository.findAvailable(now).stream().map(p -> {
             var e=evaluate(p,subtotal,hasItems,now);
             return new AvailableVoucher(p.getId(),p.getCode(),p.getName(),p.getDiscountType(),p.getDiscountValue(),p.getMinOrderValue(),
@@ -86,7 +86,7 @@ public class PromotionService {
 
     @Transactional(readOnly=true)
     public PageResponse<PromotionRow> adminList(String q,String filter,Pageable page) {
-        var now=Instant.now();
+        var now=LocalDateTime.now();
         if(filter!=null && !filter.isBlank() && !List.of("DISABLED","UPCOMING","EXPIRED","EXHAUSTED","ACTIVE").contains(filter))
             throw new BusinessException(400,"INVALID_STATUS","Trạng thái không hợp lệ.");
         Specification<Promotion> spec=(root,query,cb)-> {
@@ -108,11 +108,11 @@ public class PromotionService {
     }
 
     @Transactional(readOnly=true)
-    public PromotionRow adminDetail(Long id) { return row(repository.findById(id).orElseThrow(this::missing),Instant.now()); }
+    public PromotionRow adminDetail(Long id) { return row(repository.findById(id).orElseThrow(this::missing),LocalDateTime.now()); }
 
     private BusinessException missing() { return new BusinessException(404,"PROMOTION_NOT_FOUND","Không tìm thấy voucher."); }
-    private PromotionRow row(Promotion p,Instant now) { return new PromotionRow(p.getId(),p.getCode(),p.getName(),p.getDiscountType(),p.getDiscountValue(),p.getMinOrderValue(),p.getMaxDiscountAmount(),p.getUsageLimit(),p.getUsedCount(),p.getStartAt(),p.getEndAt(),p.isActive(),status(p,now)); }
-    private void validate(Instant start,Instant end,int limit,int used) {
+    private PromotionRow row(Promotion p,LocalDateTime now) { return new PromotionRow(p.getId(),p.getCode(),p.getName(),p.getDiscountType(),p.getDiscountValue(),p.getMinOrderValue(),p.getMaxDiscountAmount(),p.getUsageLimit(),p.getUsedCount(),p.getStartAt(),p.getEndAt(),p.isActive(),status(p,now)); }
+    private void validate(LocalDateTime start,LocalDateTime end,int limit,int used) {
         if(!start.isBefore(end)) throw new BusinessException(400,"INVALID_PROMOTION_TIME","Thời gian bắt đầu phải trước thời gian kết thúc.");
         if(limit<used) throw new BusinessException(409,"PROMOTION_USAGE_LIMIT","Giới hạn không được nhỏ hơn số lượt đã dùng.");
     }
@@ -123,7 +123,7 @@ public class PromotionService {
         if(repository.findByCode(r.code()).isPresent()) throw new BusinessException(409,"PROMOTION_CODE_EXISTS","Mã voucher đã tồn tại.");
         var p=new Promotion(); p.setCode(r.code()); p.setDiscountType("PERCENT");
         assign(p,r.name(),r.discountValue(),r.minOrderValue(),r.maxDiscountAmount(),r.usageLimit(),r.startAt(),r.endAt(),r.active());
-        return row(repository.saveAndFlush(p),Instant.now());
+        return row(repository.saveAndFlush(p),LocalDateTime.now());
     }
 
     @Transactional
@@ -132,17 +132,17 @@ public class PromotionService {
         if(!"PERCENT".equals(p.getDiscountType())) throw new BusinessException(409,"LEGACY_PROMOTION","Voucher cố định chỉ được bật hoặc tắt.");
         validate(r.startAt(),r.endAt(),r.usageLimit(),p.getUsedCount());
         assign(p,r.name(),r.discountValue(),r.minOrderValue(),r.maxDiscountAmount(),r.usageLimit(),r.startAt(),r.endAt(),r.active());
-        return row(p,Instant.now());
+        return row(p,LocalDateTime.now());
     }
 
-    private void assign(Promotion p,String name,BigDecimal value,BigDecimal min,BigDecimal cap,int limit,Instant start,Instant end,boolean active) {
+    private void assign(Promotion p,String name,BigDecimal value,BigDecimal min,BigDecimal cap,int limit,LocalDateTime start,LocalDateTime end,boolean active) {
         p.setName(name); p.setDiscountValue(value); p.setMinOrderValue(min); p.setMaxDiscountAmount(cap);
         p.setUsageLimit(limit); p.setStartAt(start); p.setEndAt(end); p.setActive(active);
     }
 
     @Transactional
     public PromotionRow setActive(Long id,boolean active) {
-        var p=repository.lockById(id).orElseThrow(this::missing); p.setActive(active); return row(p,Instant.now());
+        var p=repository.lockById(id).orElseThrow(this::missing); p.setActive(active); return row(p,LocalDateTime.now());
     }
 
     @Transactional

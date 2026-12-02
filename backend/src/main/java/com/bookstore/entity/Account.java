@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Entity
@@ -65,10 +65,10 @@ public class Account {
     private String verificationOtpHash;
 
     @Column(name = "verification_otp_expires_at")
-    private Instant verificationOtpExpiresAt;
+    private LocalDateTime verificationOtpExpiresAt;
 
     @Column(name = "verification_last_sent_at")
-    private Instant verificationLastSentAt;
+    private LocalDateTime verificationLastSentAt;
 
     @Min(0)
     @Max(5)
@@ -76,7 +76,7 @@ public class Account {
     private int verificationAttempts;
 
     @Column(name = "verification_send_window_started_at")
-    private Instant verificationSendWindowStartedAt;
+    private LocalDateTime verificationSendWindowStartedAt;
 
     @Min(0)
     @Column(name = "verification_send_count", nullable = false)

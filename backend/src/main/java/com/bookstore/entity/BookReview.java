@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.Setter;
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "book_reviews", uniqueConstraints = @UniqueConstraint(name = "uk_book_review_owner", columnNames = {"book_id", "account_id"}))
@@ -16,7 +16,7 @@ public class BookReview {
     @NotNull
     @Positive
     @Column(name = "book_id", nullable = false)
-    private Integer bookId;
+    private Long bookId;
     @NotNull
     @Positive
     @Column(name = "account_id", nullable = false)
@@ -39,13 +39,13 @@ public class BookReview {
     @Column(name = "moderated_by")
     private Long moderatedBy;
     @Column(name = "moderated_at")
-    private Instant moderatedAt;
+    private LocalDateTime moderatedAt;
     @NotNull
     @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    private LocalDateTime createdAt;
     @NotNull
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+    private LocalDateTime updatedAt;
     @Version
     private Long version;
 }

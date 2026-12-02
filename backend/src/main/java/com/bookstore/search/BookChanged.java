@@ -1,3 +1,3 @@
 package com.bookstore.search;
 
-public record BookChanged(int bookId) {}
+public record BookChanged(long bookId) {}

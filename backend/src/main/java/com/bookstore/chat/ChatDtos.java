@@ -31,7 +31,7 @@ public final class ChatDtos {
     // DTO rút gọn cho tool → model: chỉ thông tin model cần để tư vấn.
     // Mô tả cắt ≤800 ký tự để không phình context window.
     public record ToolBookResponse(
-            Integer id,
+            Long id,
             String title,
             String author,
             String category,

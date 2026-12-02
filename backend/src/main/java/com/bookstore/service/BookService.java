@@ -47,17 +47,17 @@ public class BookService {
     }
 
     @Transactional(readOnly = true)
-    public BookResponse detail(Integer id) {
+    public BookResponse detail(Long id) {
         return mapper.book(active(id));
     }
 
-    public Book active(Integer id) {
+    public Book active(Long id) {
         return books.findById(id).filter(b -> "ACTIVE".equals(b.getStatus()))
                 .orElseThrow(() -> new BusinessException(404, "BOOK_UNAVAILABLE", "Sách không khả dụng."));
     }
 
     @Transactional(readOnly=true)
-    public PageResponse<BookDetail> adminList(String q,String status,Integer categoryId,Pageable page) {
+    public PageResponse<BookDetail> adminList(String q,String status,Long categoryId,Pageable page) {
         if(status!=null && !Set.of("ACTIVE","INACTIVE").contains(status)) throw invalid();
         Specification<Book> spec=(root,query,cb)-> {
             if(query.getResultType()!=Long.class) { root.fetch("author",JoinType.LEFT); root.fetch("publisher",JoinType.LEFT); root.fetch("category",JoinType.LEFT); }
@@ -74,7 +74,7 @@ public class BookService {
     }
 
     @Transactional(readOnly=true)
-    public BookDetail adminDetail(Integer id) { return adminBook(require(id)); }
+    public BookDetail adminDetail(Long id) { return adminBook(require(id)); }
 
     @Transactional(readOnly=true)
     public CatalogOptions catalogOptions() {
@@ -97,7 +97,7 @@ public class BookService {
     }
 
     @Transactional
-    public BookDetail update(Integer id,BookWriteRequest request) {
+    public BookDetail update(Long id,BookWriteRequest request) {
         var book=require(id);
         if(request.version()==null || !request.version().equals(book.getVersion()))
             throw new BusinessException(409,"CONCURRENT_CHANGE","Sách vừa thay đổi. Vui lòng tải lại trước khi lưu.");
@@ -118,7 +118,7 @@ public class BookService {
         book.setPrice(r.price()); book.setOriginalPrice(r.originalPrice()); book.setStock(r.stock()); book.setCoverUrl(r.coverUrl());
         book.setDescription(r.description()); book.setBestseller(r.bestseller()); book.setNewRelease(r.newRelease()); book.setStatus(r.status());
     }
-    private Book require(Integer id) { return books.findById(id).orElseThrow(()->new BusinessException(404,"BOOK_NOT_FOUND","Không tìm thấy sách.")); }
+    private Book require(Long id) { return books.findById(id).orElseThrow(()->new BusinessException(404,"BOOK_NOT_FOUND","Không tìm thấy sách.")); }
     private BusinessException invalid() { return new BusinessException(400,"INVALID_BOOK","Thông tin sách hoặc quan hệ dữ liệu không hợp lệ."); }
     private BookDetail adminBook(Book b) {
         return new BookDetail(b.getId(),b.getTitle(),b.getCategory()==null?null:b.getCategory().getId(),b.getAuthor()==null?null:b.getAuthor().getId(),

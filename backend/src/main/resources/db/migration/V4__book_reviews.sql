@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `book_reviews` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `book_id` int(11) NOT NULL,
+  `book_id` BIGINT(11) NOT NULL,
   `account_id` bigint(20) NOT NULL,
   `rating` int(11) NOT NULL,
   `comment` varchar(2000) NOT NULL,

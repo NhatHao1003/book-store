@@ -24,11 +24,11 @@ public class AdminBookController {
 
     @GetMapping("/books")
     public PageResponse<BookDetail> list(@RequestParam(required=false) String q,@RequestParam(required=false) String status,
-            @RequestParam(required=false) Integer categoryId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+            @RequestParam(required=false) Long categoryId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return books.adminList(q,status,categoryId,AdminDtos.pageable(page,size));
     }
     @GetMapping("/books/{id}")
-    public BookDetail detail(@PathVariable Integer id){
+    public BookDetail detail(@PathVariable Long id){
         return books.adminDetail(id);
     }
 
@@ -49,7 +49,7 @@ public class AdminBookController {
     }
 
     @PutMapping("/books/{id}")
-    public BookDetail update(@PathVariable Integer id,@Valid @RequestBody BookWriteRequest request) {
+    public BookDetail update(@PathVariable Long id,@Valid @RequestBody BookWriteRequest request) {
         return books.update(id,request);
     }
 }
