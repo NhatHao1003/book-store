@@ -26,8 +26,8 @@ public class AdminCategoryController {
     }
 
     @PutMapping("/{id}")
-    public CategoryRow update(@PathVariable Integer id,@Valid @RequestBody CategoryWriteRequest request) { return categories.update(id,request); }
+    public CategoryRow update(@PathVariable Long id,@Valid @RequestBody CategoryWriteRequest request) { return categories.update(id,request); }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Integer id) { categories.delete(id);return ResponseEntity.noContent().build(); }
+    public ResponseEntity<Void> delete(@PathVariable Long id) { categories.delete(id);return ResponseEntity.noContent().build(); }
 }

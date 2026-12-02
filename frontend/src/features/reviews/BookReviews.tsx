@@ -8,7 +8,7 @@ import { useBookReviews, useMyReview } from './useBookReviews';
 import ReviewForm from './ReviewForm';
 import './reviews.css';
 
-const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'Asia/Bangkok' }).format(new Date(value));
+const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(value));
 export default function BookReviews({ bookId }: { bookId: number }) {
   const user = useAppSelector(s => s.auth.user);
   const token = useAppSelector(s => s.auth.token);

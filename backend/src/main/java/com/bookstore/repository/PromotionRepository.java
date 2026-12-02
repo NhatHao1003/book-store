@@ -18,5 +18,5 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long>, Jpa
     Optional<Promotion> lockById(Long id);
 
     @Query("select p from Promotion p where p.active=true and p.startAt<=:now and p.endAt>:now")
-    java.util.List<Promotion> findAvailable(java.time.Instant now);
+    java.util.List<Promotion> findAvailable(java.time.LocalDateTime now);
 }

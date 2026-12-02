@@ -8,9 +8,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
-import static com.bookstore.recommendation.RecommendationDtos.RecommendationResponse;
+import static com.bookstore.dto.RecommendationDtos.RecommendationResponse;
 
 @RestController
 public class RecommendationController {
@@ -22,7 +21,7 @@ public class RecommendationController {
 
     @GetMapping("/api/recommendations")
     public ResponseEntity<RecommendationResponse> recommend(
-            @RequestParam(required = false) List<Integer> preferredCategoryIds,
+            @RequestParam(required = false) List<Long> preferredCategoryIds,
             Authentication authentication) {
         Long accountId = authentication != null && authentication.isAuthenticated()
                 && authentication.getPrincipal() instanceof Long id ? id : null;

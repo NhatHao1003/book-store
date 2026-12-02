@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Entity
@@ -54,10 +54,10 @@ public class Promotion {
     private int usedCount;
 
     @Column(name = "start_at")
-    private Instant startAt;
+    private LocalDateTime startAt;
 
     @Column(name = "end_at")
-    private Instant endAt;
+    private LocalDateTime endAt;
 
     private boolean active;
 }

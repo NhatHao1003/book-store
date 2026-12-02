@@ -24,7 +24,7 @@ public class CartItem {
     @NotNull
     @Positive
     @Column(name= "book_id", nullable = false)
-    private Integer bookId;
+    private Long bookId;
 
     @Min(1)
     @Column(nullable = false)

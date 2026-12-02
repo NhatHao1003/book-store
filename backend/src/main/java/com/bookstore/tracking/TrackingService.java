@@ -72,7 +72,7 @@ public class TrackingService {
     }
 
     public synchronized void quota(String visitor, String ip) {
-        long minute = Instant.now().getEpochSecond() / 60;
+        long minute = java.time.Instant.now().getEpochSecond() / 60;
         buckets.entrySet().removeIf(e -> e.getValue().minute() != minute);
         checkBucket("v:" + visitor, minute, limit);
         checkBucket("ip:" + ip, minute, limit * 5L);
@@ -87,7 +87,7 @@ public class TrackingService {
 
     @Scheduled(fixedDelay = 60000)
     public synchronized void pruneQuota() {
-        long minute = Instant.now().getEpochSecond() / 60;
+        long minute = java.time.Instant.now().getEpochSecond() / 60;
         buckets.entrySet().removeIf(e -> e.getValue().minute() != minute);
     }
 
@@ -99,7 +99,7 @@ public class TrackingService {
         safeRecord(event);
     }
 
-    public void recordServer(ActivityEventType type, TrackingDtos.Context context, Integer bookId, Long orderId) {
+    public void recordServer(ActivityEventType type, TrackingDtos.Context context, Long bookId, Long orderId) {
         if (type != ActivityEventType.CART_ADD && type != ActivityEventType.ORDER_CREATED && type != ActivityEventType.CHAT_MESSAGE)
             throw new IllegalArgumentException("Expected server event");
         String id = type == ActivityEventType.ORDER_CREATED ? "ORDER_CREATED:" + Objects.requireNonNull(orderId) : UUID.randomUUID().toString();
@@ -108,7 +108,7 @@ public class TrackingService {
         safeRecord(event);
     }
 
-    private ActivityEvent create(ActivityEventType type, String id, TrackingDtos.Context c, Integer bookId, Long orderId) {
+    private ActivityEvent create(ActivityEventType type, String id, TrackingDtos.Context c, Long bookId, Long orderId) {
         var event = new ActivityEvent();
         event.setEventId(id);
         event.setEventType(type);
@@ -116,7 +116,7 @@ public class TrackingService {
         event.setAccountId(c.accountId());
         event.setBookId(bookId);
         event.setOrderId(orderId);
-        event.setCreatedAt(Instant.now());
+        event.setCreatedAt(LocalDateTime.now());
         return event;
     }
 
@@ -143,7 +143,7 @@ public class TrackingService {
     public void cleanup() {
         if (!enabled) return;
         try {
-            transaction.executeWithoutResult(status -> events.deleteExpired(Instant.now().minus(Duration.ofDays(retentionDays))));
+            transaction.executeWithoutResult(status -> events.deleteExpired(LocalDateTime.now().minus(Duration.ofDays(retentionDays))));
         } catch (RuntimeException e) {
             log.warn("Tracking cleanup skipped ({})", e.getClass().getSimpleName());
         }

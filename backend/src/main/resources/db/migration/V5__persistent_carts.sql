@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS carts (
 CREATE TABLE IF NOT EXISTS cart_items (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  cart_id BIGINT NOT NULL,
- book_id INT NOT NULL,
+ book_id BIGINT NOT NULL,
  quantity INT NOT NULL,
  CONSTRAINT uk_cart_book UNIQUE(cart_id,book_id),
  CONSTRAINT chk_cart_quantity CHECK(quantity BETWEEN 1 AND 999),

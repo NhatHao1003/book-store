@@ -5,7 +5,7 @@ import com.bookstore.entity.Book;
 import com.bookstore.exception.BusinessException;
 import com.bookstore.mapper.CatalogMapper;
 import com.bookstore.repository.BookRepository;
-import com.bookstore.search.SemanticSearchService;
+import com.bookstore.service.SemanticSearchService;
 import com.bookstore.service.BookService;
 import com.bookstore.tracking.ActivityEventType;
 import com.bookstore.tracking.TrackingService;
@@ -232,14 +232,14 @@ public class ChatService {
      * Đọc lại thông tin sách mới nhất từ Database theo ID đã được tool ghi nhận.
      * Chỉ trả sách ACTIVE và còn hàng.
      */
-    private List<BookResponse> fetchVerifiedBooks(List<Integer> bookIds) {
+    private List<BookResponse> fetchVerifiedBooks(List<Long> bookIds) {
         if (bookIds.isEmpty()) {
             return List.of();
         }
 
         return readTemplate.execute(status -> {
             List<Book> found = bookRepository.findAllById(bookIds);
-            Map<Integer, Book> map = new HashMap<>();
+            Map<Long, Book> map = new HashMap<>();
             for (Book b : found) {
                 if ("ACTIVE".equals(b.getStatus()) && b.getStock() > 0) {
                     map.put(b.getId(), b);
@@ -247,7 +247,7 @@ public class ChatService {
             }
             // Giữ đúng thứ tự mà tool đã đề xuất, tối đa 5 cuốn
             List<BookResponse> result = new ArrayList<>();
-            for (Integer id : bookIds) {
+            for (Long id : bookIds) {
                 Book b = map.get(id);
                 if (b != null) {
                     result.add(catalogMapper.book(b));

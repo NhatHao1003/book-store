@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,22 +30,22 @@ public class Cart {
     private String promotionCode;
 
     @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    private LocalDateTime createdAt;
 
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+    private LocalDateTime updatedAt;
 
     @OneToMany(mappedBy = "cart", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CartItem> items = new ArrayList<>();
 
     @PrePersist
     void create() {
-        setCreatedAt(Instant.now());
+        setCreatedAt(LocalDateTime.now());
         setUpdatedAt(createdAt);
     }
 
     @PreUpdate
     void update() {
-        setUpdatedAt(Instant.now());
+        setUpdatedAt(LocalDateTime.now());
     }
 }

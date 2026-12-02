@@ -15,7 +15,7 @@ public class BookController {
     }
 
     @GetMapping("/{id}")
-    public BookResponse detail(@PathVariable Integer id) {
+    public BookResponse detail(@PathVariable Long id) {
         return books.detail(id);
     }
 }

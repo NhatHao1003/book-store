@@ -77,7 +77,7 @@ export default function VoucherPicker({ open, onClose }: { open: boolean; onClos
                       <p>{voucher.discountType === 'PERCENT' ? `Giảm ${voucher.discountValue}%` : `Giảm ${money(voucher.discountValue)}`}</p>
                       {voucher.maxDiscountAmount != null && <small>Tối đa {money(voucher.maxDiscountAmount)}</small>}
                       <small>Đơn sách từ {money(voucher.minOrderValue)}</small>
-                      <small>Hết hạn: {new Date(voucher.endAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (giờ Việt Nam)</small>
+                      <small>Hết hạn: {new Date(voucher.endAt).toLocaleString('vi-VN')}</small>
                       {!voucher.eligible && <p className="voucher-reason">{reason(voucher)}</p>}
                       {voucher.eligible && <small>Dự kiến giảm {money(voucher.discountAmount)}</small>}
                     </div>

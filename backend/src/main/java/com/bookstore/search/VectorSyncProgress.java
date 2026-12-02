@@ -2,14 +2,14 @@ package com.bookstore.search;
 
 import com.bookstore.exception.BusinessException;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 // Trạng thái trong RAM của một backend; không giữ khóa khi gọi DB hoặc Gemini.
 final class VectorSyncProgress {
     private boolean manualRunning;
     private long queued, processed, changed;
     private String status = "IDLE", errorCode;
-    private Instant startedAt, finishedAt;
+    private LocalDateTime startedAt, finishedAt;
 
     /** Sao chép toàn bộ trạng thái dưới cùng một khóa để UI không nhận các bộ đếm lệch nhau. */
     synchronized SearchIndexService.SyncState snapshot() {
@@ -24,7 +24,7 @@ final class VectorSyncProgress {
         manualRunning = true;
         errorCode = null;
         processed = changed = 0;
-        startedAt = Instant.now();
+        startedAt = LocalDateTime.now();
         finishedAt = null;
     }
 
@@ -49,7 +49,7 @@ final class VectorSyncProgress {
         queued--;
         if (queued == 0) {
             status = errorCode == null ? "SUCCEEDED" : "ERROR";
-            finishedAt = Instant.now();
+            finishedAt = LocalDateTime.now();
         }
     }
 

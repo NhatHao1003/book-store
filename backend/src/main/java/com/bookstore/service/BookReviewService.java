@@ -8,7 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.*;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -20,7 +20,7 @@ public class BookReviewService {
         this.reviews = reviews; this.books = books; this.accounts = accounts;
     }
 
-    private Book book(Integer id, boolean lock) {
+    private Book book(Long id, boolean lock) {
         Book b = (lock ? books.lockById(id) : books.findById(id))
                 .orElseThrow(() -> new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách."));
         if (!"ACTIVE".equals(b.getStatus())) throw new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách.");
@@ -31,7 +31,7 @@ public class BookReviewService {
         return PageRequest.of(page, size);
     }
     private static String name(String value) { return value == null || value.isBlank() ? "Độc giả" : value; }
-    private BookReview own(Integer bookId, Long accountId) {
+    private BookReview own(Long bookId, Long accountId) {
         return reviews.findByBookIdAndAccountId(bookId, accountId)
                 .orElseThrow(() -> new BusinessException(404, "REVIEW_NOT_FOUND", "Bạn chưa đánh giá cuốn sách này."));
     }
@@ -43,7 +43,7 @@ public class BookReviewService {
         boolean verified = reviews.verifiedAccounts(r.getBookId(), List.of(r.getAccountId())).contains(r.getAccountId());
         return new Mine(r.getId(), displayName, r.getRating(), r.getComment(), verified, r.getCreatedAt(), r.getUpdatedAt(), r.getStatus(), r.getVersion());
     }
-    private Summary summary(Integer bookId) {
+    private Summary summary(Long bookId) {
         Map<Integer, Long> stars = new LinkedHashMap<>();
         for (int i = 1; i <= 5; i++) stars.put(i, 0L);
         long total = 0, sum = 0;
@@ -61,7 +61,7 @@ public class BookReviewService {
     }
 
     @Transactional(readOnly = true)
-    public Page list(Integer bookId, int page, int size) {
+    public Page list(Long bookId, int page, int size) {
         var request = pagination(page, size);
         book(bookId, false);
         var rows = reviews.visible(bookId, request);
@@ -72,33 +72,33 @@ public class BookReviewService {
                 rows.getTotalElements(), rows.getTotalPages(), summary(bookId));
     }
     @Transactional(readOnly = true)
-    public Mine getMine(Integer bookId, Long accountId) {
+    public Mine getMine(Long bookId, Long accountId) {
         book(bookId, false);
         return reviews.findByBookIdAndAccountId(bookId, accountId).map(this::mine).orElse(null);
     }
     @Transactional
-    public Mine create(Integer bookId, Long accountId, Create request) {
+    public Mine create(Long bookId, Long accountId, Create request) {
         Book b = book(bookId, true);
         if (reviews.findByBookIdAndAccountId(bookId, accountId).isPresent())
             throw new BusinessException(409, "REVIEW_ALREADY_EXISTS", "Bạn đã đánh giá sách này. Hãy sửa đánh giá hiện có.");
         var r = new BookReview(); r.setBookId(bookId); r.setAccountId(accountId);
         r.setRating(request.rating().intValueExact()); r.setComment(request.comment().strip());
-        r.setUpdatedAt(Instant.now());
+        r.setUpdatedAt(LocalDateTime.now());
         r.setCreatedAt(r.getUpdatedAt());
         reviews.saveAndFlush(r); refresh(b);
         return mine(r);
     }
     @Transactional
-    public Mine update(Integer bookId, Long accountId, Update request) {
+    public Mine update(Long bookId, Long accountId, Update request) {
         Book b = book(bookId, true);
         var r = own(bookId, accountId); version(r, request.version());
         r.setRating(request.rating().intValueExact()); r.setComment(request.comment().strip());
-        r.setUpdatedAt(Instant.now()); // A hidden review stays hidden when edited by its author.
+        r.setUpdatedAt(LocalDateTime.now()); // A hidden review stays hidden when edited by its author.
         refresh(b);
         return mine(r);
     }
     @Transactional
-    public void delete(Integer bookId, Long accountId) {
+    public void delete(Long bookId, Long accountId) {
         Book b = book(bookId, true);
         reviews.delete(own(bookId, accountId)); refresh(b);
     }
@@ -113,12 +113,12 @@ public class BookReviewService {
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Mine moderate(Long id, Long adminId, Moderation request) {
         // Read only the book ID before taking the shared Book -> Review lock order.
-        Integer bookId = reviews.bookIdForReview(id).orElseThrow(() -> new BusinessException(404, "REVIEW_NOT_FOUND", "Không tìm thấy đánh giá."));
+        Long bookId = reviews.bookIdForReview(id).orElseThrow(() -> new BusinessException(404, "REVIEW_NOT_FOUND", "Không tìm thấy đánh giá."));
         Book b = books.lockById(bookId).orElseThrow(() -> new BusinessException(404, "BOOK_NOT_FOUND", "Không tìm thấy sách."));
         var r = reviews.lockById(id).orElseThrow(() -> new BusinessException(404, "REVIEW_NOT_FOUND", "Không tìm thấy đánh giá."));
         version(r, request.version());
         r.setStatus(request.status()); r.setModerationReason(request.reason().strip());
-        r.setModeratedBy(adminId); r.setModeratedAt(Instant.now()); r.setUpdatedAt(r.getModeratedAt());
+        r.setModeratedBy(adminId); r.setModeratedAt(LocalDateTime.now()); r.setUpdatedAt(r.getModeratedAt());
         refresh(b);
         return mine(r);
     }

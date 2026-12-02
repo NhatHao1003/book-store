@@ -3,13 +3,13 @@ package com.bookstore.dto;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
 public final class ApiDtos {
     public record AvailableVoucher(Long id,String code,String name,String discountType,BigDecimal discountValue,
-            BigDecimal minOrderValue,BigDecimal maxDiscountAmount,Instant endAt,boolean eligible,
+            BigDecimal minOrderValue,BigDecimal maxDiscountAmount,LocalDateTime endAt,boolean eligible,
             String reasonCode,BigDecimal missingAmount,BigDecimal discountAmount) {}
     private ApiDtos() {
     }
@@ -17,11 +17,11 @@ public final class ApiDtos {
     public record PageResponse<T>(List<T> items, int page, int size, long totalItems, int totalPages) {
     }
 
-    public record CategoryResponse(Integer id, String name, String slug) {
+    public record CategoryResponse(Long id, String name, String slug) {
     }
 
-    public record BookResponse(Integer id, String title, String author, String publisher, String category,
-                               Integer categoryId, BigDecimal price, BigDecimal originalPrice, int stock,
+    public record BookResponse(Long id, String title, String author, String publisher, String category,
+                               Long categoryId, BigDecimal price, BigDecimal originalPrice, int stock,
                                String coverUrl,
                                BigDecimal rating, String description, boolean bestseller, boolean newRelease, int reviewCount) {
     }
@@ -69,7 +69,7 @@ public final class ApiDtos {
     public record AuthResponse(String token, AccountResponse user) {
     }
 
-    public record CartItemRequest(@NotNull @Positive Integer bookId, @Min(1) @Max(999) int quantity) {
+    public record CartItemRequest(@NotNull @Positive Long bookId, @Min(1) @Max(999) int quantity) {
     }
 
     public record QuantityRequest(@Min(1) @Max(999) int quantity) {
@@ -98,7 +98,7 @@ public final class ApiDtos {
                                   @Size(max = 50) String promotionCode) {
     }
 
-    public record OrderItemResponse(Integer bookId, String bookTitle, BigDecimal unitPrice, int quantity,
+    public record OrderItemResponse(Long bookId, String bookTitle, BigDecimal unitPrice, int quantity,
                                     BigDecimal lineTotal) {
     }
 
@@ -106,7 +106,7 @@ public final class ApiDtos {
                                 String shippingAddress, String note, int count, BigDecimal subtotal,
                                 BigDecimal discountAmount, BigDecimal shippingFee, BigDecimal total, String status,
                                 String paymentStatus,
-                                String paymentMethod, Instant createdAt, List<OrderItemResponse> items) {
+                                String paymentMethod, LocalDateTime createdAt, List<OrderItemResponse> items) {
     }
 
     public record UpdateProfileRequest(@NotBlank @Size(max = 150) String fullName,

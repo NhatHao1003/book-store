@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "payment_receipts")
@@ -52,7 +52,7 @@ public class PaymentReceipt {
 
     @NotNull
     @Column(name = "received_at", nullable = false)
-    private Instant receivedAt;
+    private LocalDateTime receivedAt;
 
     @NotBlank
     @Size(max = 32)

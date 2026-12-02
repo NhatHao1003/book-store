@@ -41,12 +41,12 @@ public class CartController {
     }
 
     @PutMapping("/items/{id}")
-    public CartResponse update(Authentication auth, @PathVariable Integer id, @Valid @RequestBody QuantityRequest r) {
+    public CartResponse update(Authentication auth, @PathVariable Long id, @Valid @RequestBody QuantityRequest r) {
         return cart.change((Long) auth.getPrincipal(), id, r.quantity(), false);
     }
 
     @DeleteMapping("/items/{id}")
-    public CartResponse remove(Authentication auth, @PathVariable Integer id) {
+    public CartResponse remove(Authentication auth, @PathVariable Long id) {
         return cart.remove((Long) auth.getPrincipal(), id);
     }
 
@@ -80,7 +80,7 @@ public class CartController {
         }
     }
 
-    private void recordAdd(Integer bookId, HttpServletRequest request, HttpServletResponse response,
+    private void recordAdd(Long bookId, HttpServletRequest request, HttpServletResponse response,
                            Authentication auth) {
         if (tracking.enabled())
             tracking.recordServer(ActivityEventType.CART_ADD, visitors.resolve(request, response, auth), bookId, null);

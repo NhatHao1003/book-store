@@ -2,17 +2,8 @@
 /*
 !/.gitignore
 !/README.md
-!/VectorDatabase.md
-!/AIChat.md
-!/Tracking.md
-!/USER_TRACKING_GUIDE.md
-!/TRACKING_VERIFICATION.md
-!/BOOK_REVIEWS_GUIDE.md
-!/BookReviews.md
 !/backend/
 !/frontend/
-!/docs/
-!/Document_AI.md
 
 # Cấu hình riêng, cache, output build và công cụ IDE.
 **/.idea/
@@ -25,5 +16,9 @@
 **/*.key
 **/*.p12
 **/*.jks
-/docs/superpowers/
+/docs/
+/backend/src/test/
+/frontend/src/test/
+**/*.test.*
+**/*.spec.*
 /backend/application-local.properties

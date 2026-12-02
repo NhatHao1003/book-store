@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS activity_events (
     event_type VARCHAR(40) NOT NULL,
     visitor_id CHAR(36) NOT NULL,
     account_id BIGINT NULL,
-    book_id INT NULL,
+    book_id BIGINT NULL,
     order_id BIGINT NULL,
     search_query VARCHAR(500) NULL,
     search_mode VARCHAR(10) NULL,

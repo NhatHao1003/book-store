@@ -1,9 +1,9 @@
 package com.bookstore.chat;
 
 import com.bookstore.dto.ApiDtos.BookResponse;
-import com.bookstore.search.SearchDtos.BookFilters;
-import com.bookstore.search.SearchDtos.SemanticQuery;
-import com.bookstore.search.SemanticSearchService;
+import com.bookstore.dto.SearchDtos.BookFilters;
+import com.bookstore.dto.SearchDtos.SemanticQuery;
+import com.bookstore.service.SemanticSearchService;
 import com.bookstore.service.BookService;
 
 import java.math.BigDecimal;
@@ -23,7 +23,7 @@ public class BookTools {
     private final BookService bookService;
 
     /** ID sách đã được tool trả về trong request này, giữ thứ tự. */
-    private final LinkedHashSet<Integer> mentionedBookIds = new LinkedHashSet<>();
+    private final LinkedHashSet<Long> mentionedBookIds = new LinkedHashSet<>();
 
     /** Đếm số lần gọi tool trong request hiện tại. */
     private int toolCallCount = 0;
@@ -64,7 +64,7 @@ public class BookTools {
     @org.springframework.ai.tool.annotation.Tool(
             description = "Đọc chi tiết một cuốn sách theo ID. " +
                     "Gọi khi khách hỏi giá, tồn kho, mô tả hoặc so sánh sách đã được nhắc tới.")
-    public ChatDtos.ToolBookResponse getBookDetail(Integer bookId) {
+    public ChatDtos.ToolBookResponse getBookDetail(Long bookId) {
         checkToolLimit();
         BookResponse book = bookService.detail(bookId);
         mentionedBookIds.add(book.id());
@@ -72,7 +72,7 @@ public class BookTools {
     }
 
     /** Trả các ID sách đã được tool cung cấp trong request, tối đa 5 cuốn đầu. */
-    public List<Integer> getMentionedBookIds() {
+    public List<Long> getMentionedBookIds() {
         return mentionedBookIds.stream().limit(5).toList();
     }
 

@@ -1,7 +1,7 @@
 package com.bookstore.repository;
 
 import com.bookstore.entity.Book;
-import com.bookstore.search.SearchDtos.BookFilters;
+import com.bookstore.dto.SearchDtos.BookFilters;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;

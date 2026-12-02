@@ -9,7 +9,7 @@ export function StatusBadge({ status }: { status: string }) {
   const labels: Record<string, string> = { ...orderLabels, ...promotionLabels, PENDING_VERIFICATION: 'Chờ xác minh', INACTIVE: 'Ngừng bán', BLOCKED: 'Đã khóa', PAID: 'Đã thanh toán', UNPAID: 'Chưa thanh toán' };
   return <span className={`admin-badge admin-badge-${status.toLowerCase()}`}>{labels[status] ?? status}</span>;
 }
-export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '—';
+export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
 export function useAdminFilters() {
   const [params, setParams] = useSearchParams();

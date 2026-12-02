@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Entity
@@ -36,7 +36,7 @@ public class OrderStatusHistory {
 
     @NotNull
     @Column(name = "changed_at")
-    private Instant changedAt;
+    private LocalDateTime changedAt;
 
     @Size(max = 255)
     private String note;

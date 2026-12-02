@@ -12,7 +12,7 @@ Trong form thêm/sửa sách, ô **Tác giả** hỗ trợ tìm kiếm và **Th�
 
 Khung Admin giữ header và menu độc lập với vùng nội dung cuộn. Các trang Sách, Thể loại, Tài khoản, Đơn hàng, Khuyến mãi và Kiểm duyệt giữ công cụ phía trên, phân trang phía dưới; chỉ vùng danh sách cuộn và mỗi trang tối đa 15 bản ghi. Tiêu đề cột đứng yên trong bảng; đổi trang/bộ lọc đưa danh sách về đầu. Trên màn hình nhỏ, menu chuyển thành thanh ngang, công cụ giới hạn nửa chiều cao vùng nội dung và có thể cuộn nếu cần. Bảng ngày trong thống kê và sách trong chi tiết đơn cũng chia 15 dòng/trang; phân trang này không thay tổng tiền đơn hoặc dữ liệu biểu đồ.
 
-Xem [hướng dẫn sử dụng và SQL](../backend/ADMIN_GUIDE.md) và [luồng ngữ nghĩa đơn giản](../backend/SEMANTIC_SEARCH.md). Không có scheduler hoặc startup full scan cho vector. Backend luôn kiểm tra ADMIN; frontend guard không thay thế phân quyền.
+Xem [hướng dẫn chạy chung](../README.md). Không có scheduler hoặc startup full scan cho vector. Backend luôn kiểm tra ADMIN; frontend guard không thay thế phân quyền.
 
 ## Ant Design và Tailwind CSS
 
@@ -42,11 +42,11 @@ npx prettier --check "src/**/*.{ts,tsx,css}" vite.config.ts tailwind.config.js p
 Từ thư mục frontend:
 
 ~~~powershell
-npm.cmd install
+npm.cmd ci
 npm.cmd run dev
 ~~~
 
-Cần bật backend với database đã khởi tạo và chạy V3/V4 trước; xem [hướng dẫn chạy chung](../README.md). Chỉ dùng `backend/database.sql` khi chuẩn bị database mới có thể reset, không chạy lại trên dữ liệu cần giữ. Vite proxy /api và /files tới http://localhost:8082; có thể đổi bằng API_PROXY_TARGET trong frontend/.env.local. Axios withCredentials=true gửi JSESSIONID; header Bearer lấy từ auth Redux. TanStack Query quản lý server state; không lưu giỏ trong localStorage. Chỉ token đăng nhập được lưu localStorage.
+Cần bật backend với database đã khởi tạo theo README chung; xem [hướng dẫn chạy chung](../README.md). Chỉ dùng `backend/database.sql` khi chuẩn bị database mới có thể reset, không chạy lại trên dữ liệu cần giữ. Vite proxy /api và /files tới http://localhost:8080; có thể đổi bằng API_PROXY_TARGET trong frontend/.env.local. Axios withCredentials=true gửi JSESSIONID; header Bearer lấy từ auth Redux. TanStack Query quản lý server state; không lưu giỏ trong localStorage. Chỉ token đăng nhập được lưu localStorage.
 
 Luồng: duyệt/tìm/lọc/sắp xếp catalog phân trang server → thêm giỏ → đăng ký/đăng nhập Customer → checkout → nhập người nhận và xác nhận → đặt COD → đọc lại đơn thật bằng API. Admin không được đặt hàng. Giỏ giữ qua reload/login, bị hủy khi logout hoặc hết session; giá/tồn và tổng đều do server xác định. Không tự fallback mô phỏng khi backend lỗi.
 
@@ -60,7 +60,7 @@ Header chính và thanh điều hướng được ghim khi cuộn. Gửi form t�
 
 Header dùng bố cục compact: logo nhỏ, ẩn tagline/nhãn giỏ phụ, padding thấp và nav một hàng có thể cuộn ngang. Chữ input giữ 16px, control cao tối thiểu 44px. Style compact được scope `.site-header` để logo footer giữ nguyên.
 
-Home có khung “Dành cho bạn” bên dưới toàn bộ danh mục/kết quả và phân trang, trước reading banner. Module tại `src/features/recommendations` có query key/API riêng, lưu tối đa ba thể loại trong localStorage theo scope guest/tài khoản và dùng lại BookCard; khung không nhận bộ lọc URL. Logout thành công hủy và xóa riêng cache gợi ý. Xem [hướng dẫn gợi ý](../docs/RECOMMENDATIONS_GUIDE.md).
+Home có khung “Dành cho bạn” bên dưới toàn bộ danh mục/kết quả và phân trang, trước reading banner. Module tại `src/features/recommendations` có query key/API riêng, lưu tối đa ba thể loại trong localStorage theo scope guest/tài khoản và dùng lại BookCard; khung không nhận bộ lọc URL. Logout thành công hủy và xóa riêng cache gợi ý.
 
 Mã seed ECO10 giảm 10% (tối đa 30.000₫) từ 150.000₫; SACH20K giảm 20.000₫ từ 200.000₫. Mọi validation/promotion/tổng tiền chính thức được thực hiện tại server, không mã hóa ưu đãi trong UI.
 

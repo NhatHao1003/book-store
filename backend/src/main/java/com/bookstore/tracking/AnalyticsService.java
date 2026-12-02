@@ -13,7 +13,6 @@ import static com.bookstore.tracking.ActivityEventType.*;
 
 @Service
 public class AnalyticsService {
-    public static final ZoneId ZONE = ZoneId.of("Asia/Bangkok");
     private final ActivityEventRepository events;
 
     public AnalyticsService(ActivityEventRepository events) {
@@ -22,12 +21,12 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public Dashboard dashboard(LocalDate from, LocalDate to) {
-        if (to == null) to = LocalDate.now(ZONE);
+        if (to == null) to = LocalDate.now();
         if (from == null) from = to.minusDays(6);
         if (from.isAfter(to) || ChronoUnit.DAYS.between(from, to) >= 90)
             throw new BusinessException(400, "INVALID_DATE_RANGE", "Chọn khoảng ngày hợp lệ, tối đa 90 ngày.");
-        var start = from.atStartOfDay(ZONE).toInstant();
-        var end = to.plusDays(1).atStartOfDay(ZONE).toInstant();
+        var start = from.atStartOfDay();
+        var end = to.plusDays(1).atStartOfDay();
         var totals = new EnumMap<ActivityEventType, Long>(ActivityEventType.class);
         events.totals(start, end).forEach(r -> totals.put(ActivityEventType.valueOf(r.getEventType()), r.getTotal()));
         var summary = new Summary(events.visitors(start, end), totals.getOrDefault(BOOK_VIEW, 0L), totals.getOrDefault(SEARCH_SUBMITTED, 0L), totals.getOrDefault(CART_ADD, 0L), totals.getOrDefault(ORDER_CREATED, 0L), totals.getOrDefault(CHAT_MESSAGE, 0L), totals.getOrDefault(RECOMMENDATION_CLICK, 0L));
@@ -41,6 +40,6 @@ public class AnalyticsService {
             return new WeightedAction(type, type.weight(), count, count * type.weight());
         }).toList();
         var engagement = new Engagement("v1", actions.stream().mapToLong(WeightedAction::score).sum(), actions);
-        return new Dashboard(from, to, ZONE.getId(), summary, daily, events.topBooks(start, end).stream().map(r -> new TopBook(r.getBookId(), r.getTitle(), r.getViews())).toList(), events.topQueries(start, end).stream().map(r -> new TopQuery(r.getQuery(), r.getSearchMode(), r.getTotal())).toList(), engagement);
+        return new Dashboard(from, to, "LOCAL", summary, daily, events.topBooks(start, end).stream().map(r -> new TopBook(r.getBookId(), r.getTitle(), r.getViews())).toList(), events.topQueries(start, end).stream().map(r -> new TopQuery(r.getQuery(), r.getSearchMode(), r.getTotal())).toList(), engagement);
     }
 }

@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Entity
@@ -26,7 +26,7 @@ public class OrderItem {
     @NotNull
     @Positive
     @Column(name = "book_id")
-    private Integer bookId;
+    private Long bookId;
 
     @NotBlank
     @Size(max = 500)
